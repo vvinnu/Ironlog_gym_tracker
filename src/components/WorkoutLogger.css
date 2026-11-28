@@ -23,6 +23,8 @@
 }
 
 .ironlog-results {
+  max-height: 260px;
+  overflow-y: auto;
   display: grid;
   margin-top: 5px;
   border: 1px solid #394454;
@@ -42,6 +44,10 @@
   cursor: pointer;
 }
 
+.ironlog-results .ironlog-custom-option { color: #4ade80; border-top: 1px solid #394454; }
+.ironlog-custom-form { display: grid; gap: 12px; padding: 14px; margin-top: 8px; border: 1px solid #394454; border-radius: 10px; background: #19212d; }
+.ironlog-custom-form label { display: grid; gap: 5px; }
+.ironlog-custom-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .ironlog-card {
   padding: 20px;
   background: #171e29;

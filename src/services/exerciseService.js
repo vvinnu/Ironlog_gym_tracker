@@ -35,10 +35,10 @@ export async function fetchExercises() {
  * @param {string} muscle - Trimmed primary muscle, possibly empty.
  * @returns {Promise<Object>} Supabase data/error result.
  */
-export async function createExerciseRecord(userId, name, muscle) {
+export async function createExerciseRecord(userId, name, muscle, secondaryMuscles = [], equipment = "") {
   return supabase
     .from("exercises")
-    .insert({ user_id: userId, name, primary_muscle: muscle || null })
+    .insert({ user_id: userId, name, primary_muscle: muscle || null, secondary_muscles: secondaryMuscles, equipment: equipment || null })
     .select("id,name,primary_muscle,equipment,user_id")
     .single();
 }

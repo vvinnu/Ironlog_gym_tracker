@@ -1073,6 +1073,22 @@ async function signOut() {
     return startWorkoutFromPlan(plan, step.id);
   }
 
+  // 02.05 - Create from the active logger and update the shared library.
+  async function createWorkoutExercise({ name, primary, secondary, equipment }) {
+    const trimmed = name.trim();
+    if (!trimmed || trimmed.length > 120) throw new Error("Exercise name must be 1–120 characters.");
+    if (exerciseList.some(e => e.name.trim().toLowerCase() === trimmed.toLowerCase())) {
+      throw new Error("An exercise with this name already exists.");
+    }
+    const { data, error } = await createExerciseRecord(
+      user.id, trimmed, primary.trim(),
+      [...new Set(secondary.split(",").map(s => s.trim()).filter(Boolean))], equipment.trim()
+    );
+    if (error) throw new Error(error.message);
+    setExerciseList(prev => [...prev.filter(e => e.id !== data.id), data].sort((a,b) => a.name.localeCompare(b.name)));
+    return data;
+  }
+
   async function createExercise(){
 
     const name=newExerciseName.trim();
@@ -1542,6 +1558,7 @@ setTab("History");
     newExerciseMuscle={newExerciseMuscle}
     setNewExerciseMuscle={setNewExerciseMuscle}
     createExercise={createExercise}
+    onCreateWorkoutExercise={createWorkoutExercise}
     busy={busy}
   />
 )}

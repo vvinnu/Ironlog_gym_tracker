@@ -73,6 +73,7 @@ export default function WorkoutsPage({
   newExerciseMuscle,
   setNewExerciseMuscle,
   createExercise,
+  onCreateWorkoutExercise,
   busy,
 }) {
   // ============================================================
@@ -545,6 +546,7 @@ onClick={() => {
   key={`${userId}:${activeWorkout.id}`}
   userId={userId}
   exercises={exerciseList}
+  onCreateExercise={onCreateWorkoutExercise}
   previousPerformance={previousPerformance}
   onSaveExercise={payload =>
     saveSession(payload, false)

@@ -17,6 +17,7 @@ export default function WorkoutLogger({
   previousPerformance = {},
   initialCards = null,
   onSaveExercise,
+  onCreateExercise,
   onSaveWorkout,
 }) {
 // ============================================================
@@ -43,6 +44,10 @@ const [cards, setCards] = useState(() => {
 });
 // 01.03 - Workout logger UI state.
 const [search, setSearch] = useState("");
+const [searchOpen, setSearchOpen] = useState(false);
+const [customForm, setCustomForm] = useState(null);
+const [creating, setCreating] = useState(false);
+const [createError, setCreateError] = useState("");
 const [message, setMessage] = useState("");
 const [busy, setBusy] = useState(false);
 
@@ -86,7 +91,24 @@ useEffect(() => {
     ]);
 
     setSearch("");
+    setSearchOpen(false);
     setMessage("");
+  };
+
+  // 02.01 - Create a private exercise without leaving the active workout.
+  const submitCustomExercise = async () => {
+    if (creating || busy || !customForm) return;
+    setCreating(true);
+    setCreateError("");
+    try {
+      const exercise = await onCreateExercise(customForm);
+      addExercise(exercise);
+      setCustomForm(null);
+    } catch (error) {
+      setCreateError(error.message || "Unable to create exercise.");
+    } finally {
+      setCreating(false);
+    }
   };
 
   // 02.02 - Convert existing entries without changing their physical load.
@@ -319,31 +341,54 @@ useEffect(() => {
     <div className="ironlog-logger">
       <h2>Workout in progress</h2>
 
-      <div className="ironlog-search">
+      <div className="ironlog-search" onBlur={e => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setSearchOpen(false);
+      }} onKeyDown={e => { if (e.key === "Escape") setSearchOpen(false); }}>
         <input
           value={search}
-          onChange={e => setSearch(e.target.value)}
+          disabled={busy || creating || !!customForm}
+          onFocus={() => setSearchOpen(true)}
+          onClick={() => setSearchOpen(true)}
+          onChange={e => { setSearch(e.target.value); setSearchOpen(true); }}
           placeholder="Search and add exercise..."
+          aria-label="Search exercises"
+          aria-expanded={searchOpen && !customForm}
         />
-
-        {search.trim() && (
+        {searchOpen && !customForm && (
           <div className="ironlog-results">
-            {exercises
-              .filter(e =>
-                e.name.toLowerCase().includes(
-                  search.toLowerCase()
-                )
-              )
-              .slice(0, 10)
-              .map(exercise => (
-                <button
-                  key={exercise.id}
-                  onClick={() => addExercise(exercise)}
-                >
-                  <Plus size={16} />
-                  {exercise.name}
-                </button>
-              ))}
+            <button type="button" className="ironlog-custom-option" disabled={busy}
+              onMouseDown={e => e.preventDefault()}
+              onClick={() => {
+                setCustomForm({ name: search.trim(), primary: "", secondary: "", equipment: "" });
+                setCreateError(""); setSearchOpen(false);
+              }}>
+              <Plus size={16} /> Add Custom Exercise
+            </button>
+            {exercises.filter(e => e.name.toLowerCase().includes(search.trim().toLowerCase())).map(exercise => (
+              <button type="button" key={exercise.id} disabled={busy}
+                onMouseDown={e => e.preventDefault()}
+                onClick={() => addExercise(exercise)}>
+                <Plus size={16} />{exercise.name}
+              </button>
+            ))}
+          </div>
+        )}
+        {customForm && (
+          <div className="ironlog-custom-form">
+            <h3>Add Custom Exercise</h3>
+            {[["name", "Exercise name *"], ["primary", "Primary muscle (optional)"],
+              ["secondary", "Secondary muscles (optional, comma separated)"], ["equipment", "Equipment (optional)"]].map(([field,label]) => (
+              <label key={field}>{label}
+                <input value={customForm[field]} disabled={creating} maxLength={field === "name" ? 120 : undefined}
+                  onChange={e => setCustomForm(prev => ({ ...prev, [field]: e.target.value }))} />
+              </label>
+            ))}
+            {createError && <p role="alert">{createError}</p>}
+            <div className="ironlog-custom-actions">
+              <button type="button" disabled={creating} onClick={() => { setCustomForm(null); setCreateError(""); }}>Cancel</button>
+              <button type="button" className="primary" disabled={creating || busy || !customForm.name.trim()}
+                onClick={submitCustomExercise}>{creating ? "Creating..." : "Create & Add to Workout"}</button>
+            </div>
           </div>
         )}
       </div>
@@ -527,7 +572,7 @@ useEffect(() => {
                           </p>
                         )}
 
-                        {/* 02.02 - Optional notes from the
+                        {/* 02.02 - Optional notes from thea
                             same previous workout session. */}
                         {previous && (
                           <div
