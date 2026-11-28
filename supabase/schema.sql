@@ -1,13 +1,12 @@
 
 -- ============================================================
--- IRONLOG - MASTER DATABASE SCHEMA v2
+-- IRONLOG - MASTER DATABASE SCHEMA v3
 -- Full development reset / fresh installation
 --
 -- WARNING:
 -- Drops existing IronLog application tables and data.
 -- Does NOT delete Supabase Auth users.
 --
--- Run only when ready to apply the new database.
 -- ============================================================
 
 BEGIN;
@@ -269,6 +268,9 @@ CREATE TABLE public.workout_exercises (
     exercise_id uuid NOT NULL
         REFERENCES public.exercises(id) ON DELETE RESTRICT,
 
+    -- 08.01 - Selected unit, including empty draft cards.
+    weight_unit text NOT NULL DEFAULT 'lbs' CHECK (weight_unit IN ('kg', 'lbs')),
+
     -- Historical name snapshot
     exercise_name text NOT NULL,
 
@@ -313,8 +315,12 @@ CREATE TABLE public.workout_sets (
 
     set_number integer NOT NULL CHECK (set_number > 0),
 
-    weight_kg numeric(8,2)
-        CHECK (weight_kg >= 0),
+    -- 09.01 - Preserve original input; derive canonical kilograms.
+    weight numeric(18,8) CHECK (weight >= 0 AND weight < 1000000),
+    weight_unit text NOT NULL CHECK (weight_unit IN ('kg', 'lbs')),
+    weight_kg numeric(22,12) GENERATED ALWAYS AS (
+        CASE WHEN weight_unit = 'lbs' THEN weight * 0.45359237 ELSE weight END
+    ) STORED,
 
     reps integer
         CHECK (reps > 0),
@@ -732,6 +738,7 @@ DECLARE
     v_position integer := 0;
     v_set_number integer;
     v_weight numeric;
+    v_weight_unit text;
     v_reps integer;
     v_duration integer;
     v_distance numeric;
@@ -821,12 +828,18 @@ BEGIN
         v_seen_exercises :=
             array_append(v_seen_exercises, v_exercise_id);
 
+        v_weight_unit := v_exercise->>'weight_unit';
+        IF v_weight_unit IS NULL OR v_weight_unit NOT IN ('kg', 'lbs') THEN
+            RAISE EXCEPTION 'Invalid exercise weight unit';
+        END IF;
+
         INSERT INTO public.workout_exercises
             (
                 user_id,
                 workout_id,
                 exercise_id,
                 exercise_name,
+                weight_unit,
                 position
             )
         VALUES
@@ -835,6 +848,7 @@ BEGIN
                 v_workout_id,
                 v_exercise_id,
                 '',
+                v_weight_unit,
                 v_position
             )
         RETURNING id INTO v_card_id;
@@ -866,7 +880,7 @@ BEGIN
                 array_append(v_seen_sets, v_set_number);
 
             v_weight :=
-                nullif(v_set->>'weight_kg', '')::numeric;
+                nullif(v_set->>'weight', '')::numeric;
 
             v_reps :=
                 nullif(v_set->>'reps', '')::integer;
@@ -882,7 +896,8 @@ BEGIN
                     user_id,
                     workout_exercise_id,
                     set_number,
-                    weight_kg,
+                    weight,
+                    weight_unit,
                     reps,
                     duration_seconds,
                     distance_km
@@ -893,6 +908,7 @@ BEGIN
                     v_card_id,
                     v_set_number,
                     v_weight,
+                    v_weight_unit,
                     v_reps,
                     v_duration,
                     v_distance

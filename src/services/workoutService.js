@@ -66,10 +66,13 @@ export async function fetchCompletedWorkouts() {
         exercise_id,
         exercise_name,
         position,
+        weight_unit,
         workout_sets (
           id,
           set_number,
           weight_kg,
+          weight,
+          weight_unit,
           reps,
           duration_seconds,
           distance_km
@@ -103,9 +106,12 @@ export async function fetchDraftWorkouts() {
         exercise_id,
         exercise_name,
         position,
+        weight_unit,
         workout_sets (
           set_number,
           weight_kg,
+          weight,
+          weight_unit,
           reps,
           duration_seconds,
           distance_km

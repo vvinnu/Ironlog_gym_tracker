@@ -130,3 +130,8 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* 02 - Per-exercise weight unit selector */
+.ironlog-unit-toggle { display: flex; justify-content: flex-end; gap: 4px; margin-bottom: 12px; }
+.ironlog-unit-toggle button { padding: 8px 16px; border: 1px solid #394454; border-radius: 8px; background: #0e141d; color: #c9d2df; cursor: pointer; }
+.ironlog-unit-toggle button[aria-pressed="true"] { background: #a3e635; color: #172000; font-weight: 700; }

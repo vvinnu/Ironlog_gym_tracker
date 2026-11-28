@@ -4,6 +4,7 @@ import useAuth from "./features/auth/useAuth";
 import AuthPage from "./features/auth/AuthPage";
 import ResetPasswordPage from "./features/auth/ResetPasswordPage";
 import { signOutAccount } from "./services/authService";
+import { DEFAULT_EXERCISE_UNIT, convertWeight } from "./utils/exerciseWeights";
 import { getPreviousPerformance } from "./utils/workoutCalculations";
 import { normalizeWorkoutHistory } from "./utils/workoutHistory";
 import { fetchBodyweightHistory, saveBodyweightEntry } from "./services/bodyweightService";
@@ -402,13 +403,14 @@ async function resumeCloudDraft(draft) {
       id: crypto.randomUUID(),
       exercise_id: exercise.exercise_id,
       name: exercise.exercise_name,
+      weight_unit: exercise.weight_unit || "kg",
       rows: [...(exercise.workout_sets || [])]
         .sort((a, b) => a.set_number - b.set_number)
         .map(set => ({
           id: crypto.randomUUID(),
           weight: set.weight_kg == null
             ? ""
-            : String(set.weight_kg),
+            : convertWeight(set.weight ?? set.weight_kg, set.weight_unit || "kg", exercise.weight_unit || "kg"),
           reps: set.reps == null
             ? ""
             : String(set.reps),
@@ -978,6 +980,7 @@ async function signOut() {
         id: crypto.randomUUID(),
         exercise_id: exercise.id,
         name: exercise.name,
+        weight_unit: previousPerformance[exercise.id]?.weight_unit || DEFAULT_EXERCISE_UNIT,
         target_sets: setCount,
         target_reps: targetReps,
         rows: Array.from({ length: setCount }, () => ({

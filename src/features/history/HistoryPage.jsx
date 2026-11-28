@@ -173,7 +173,7 @@ export default function HistoryPage({ workouts, setActiveWorkout, setTab, emptyW
 
                                 <span className="history-set-weight">
                                   {set.weight_kg != null
-                                    ? `${set.weight_kg} kg`
+                                    ? `${set.weight ?? set.weight_kg} ${set.weight_unit || "kg"}`
                                     : "—"}
                                 </span>
 

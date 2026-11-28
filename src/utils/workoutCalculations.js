@@ -44,6 +44,8 @@ export function getPreviousPerformance(workouts) {
       groupedExercises[set.exercise_id].push({
         set_number: set.set_number,
         weight_kg: set.weight_kg,
+        weight: set.weight,
+        weight_unit: set.weight_unit,
         reps: set.reps,
       });
     }
@@ -57,6 +59,7 @@ export function getPreviousPerformance(workouts) {
         workout_date: workout.workout_date,
         workout_name: workout.name,
         workout_notes: workout.notes || "",
+        weight_unit: sets[0]?.weight_unit || "kg",
         sets: sets.sort((a, b) => a.set_number - b.set_number),
       };
     }

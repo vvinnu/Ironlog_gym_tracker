@@ -2,6 +2,7 @@
 import { useEffect,useState } from "react";
 import { Plus, Save, ChevronDown, ChevronUp, X } from "lucide-react";
 import "./WorkoutLogger.css";
+import { DEFAULT_EXERCISE_UNIT, convertWeight, formatSetWeight } from "../utils/exerciseWeights";
 
 const blankRows = () =>
   Array.from({ length: 3 }, (_, i) => ({
@@ -76,6 +77,7 @@ useEffect(() => {
         id: crypto.randomUUID(),
         exercise_id: exercise.id,
         name: exercise.name,
+        weight_unit: previousPerformance[exercise.id]?.weight_unit || DEFAULT_EXERCISE_UNIT,
         rows: blankRows(),
         collapsed: false,
         previousCollapsed: false,
@@ -85,6 +87,18 @@ useEffect(() => {
 
     setSearch("");
     setMessage("");
+  };
+
+  // 02.02 - Convert existing entries without changing their physical load.
+  const changeUnit = (card, unit) => {
+    const from = card.weight_unit || "kg";
+    if (from === unit) return;
+    updateCard(card.id, current => ({
+      ...current, weight_unit: unit, saved: false,
+      rows: current.rows.map(row => ({ ...row,
+        weight: convertWeight(row.weight, from, unit),
+      })),
+    }));
   };
 
   const updateSet = (cardId, rowId, field, value) => {
@@ -142,7 +156,7 @@ useEffect(() => {
         weight:
           set.weight_kg == null
             ? ""
-            : String(set.weight_kg),
+            : convertWeight(set.weight ?? set.weight_kg, set.weight_unit || "kg", card.weight_unit || "kg"),
         reps:
           set.reps == null
             ? ""
@@ -222,7 +236,7 @@ useEffect(() => {
 
     return entered.map((row, index) => ({
       set_number: index + 1,
-      weight_kg:
+      weight:
         row.weight === "" ? null : Number(row.weight),
       reps:
         row.reps === "" ? null : Number(row.reps),
@@ -232,6 +246,7 @@ useEffect(() => {
   const buildPayload = () =>
     cards.map(card => ({
       exercise_id: card.exercise_id,
+      weight_unit: card.weight_unit || "kg",
       sets: prepareSets(card),
     }));
 
@@ -462,7 +477,7 @@ useEffect(() => {
                           <>
                             <div className="ironlog-set-grid">
                               <strong>Set</strong>
-                              <strong>Weight (kg)</strong>
+                              <strong>Weight</strong>
                               <strong>Reps</strong>
 
                               {[...previous.sets]
@@ -478,7 +493,7 @@ useEffect(() => {
                                     <span>{set.set_number}</span>
 
                                     <span>
-                                      {set.weight_kg ?? "—"}
+                                      {formatSetWeight(set)}
                                     </span>
 
                                     <span>
@@ -588,9 +603,16 @@ useEffect(() => {
                 );
               })()}
 
+              <div className="ironlog-unit-toggle" role="group" aria-label={`Weight unit for ${card.name}`}>
+                { ["kg", "lbs"].map(unit => (
+                  <button key={unit} type="button" disabled={busy}
+                    aria-pressed={(card.weight_unit || "kg") === unit}
+                    onClick={() => changeUnit(card, unit)}>{unit}</button>
+                )) }
+              </div>
               <div className="ironlog-set-grid">
                 <strong>Set</strong>
-                <strong>Weight (kg)</strong>
+                <strong>Weight ({card.weight_unit || "kg"})</strong>
                 <strong>Reps</strong>
 
                 {card.rows.map((row, index) => (
@@ -603,7 +625,7 @@ useEffect(() => {
                     <input
                       type="number"
                       min="0"
-                      step="0.5"
+                      step="any"
                       placeholder="—"
                       value={row.weight}
                       onChange={e =>
