@@ -91,3 +91,9 @@ Both migrations committed in order with writes paused. All nine baseline tables 
 - In all four modes, save partial sets, an internal blank row and zero values without a prompt. Reload locally and resume from the cloud separately. Compare missing values, zeros, notes and set order.
 - Try both choices when adding another exercise. Complete with collapsed invalid cards. Check set numbers, expansion, scrolling without keyboard focus and highlights clearing after edits. Unused trailing rows should be ignored.
 - Check a timed set with zero weight and 01:30 in both units. Verify 90 seconds, preference recovery, history and measurement-only copying. Confirm no reps or volume contribution.
+
+## Cloud draft management and exercise progress
+
+- At 320px and 375px, preview all tracking modes and notes without changing the local workout. Cancel and reject deletion, then verify successful cleanup only for a matching session. Check keyboard operation of Previous Performance.
+- After SQL approval on IronLog-Test, race deletion with draft save and completion. Verify stale revisions, completed sessions, anonymous and foreign requests are rejected. Check cascades and retry the deleted session ID with old and new request IDs.
+- In Progress, check mixed modes, equivalent loads, both sides, single dates, repeated dates, zero weight and custom calendar boundaries. Verify history and graphs follow the same period.

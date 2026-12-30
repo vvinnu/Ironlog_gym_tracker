@@ -1,0 +1,14 @@
+.cloud-item, .recorded-sets { overflow-wrap:anywhere; font-size:14px; }
+.cloud-item { border-top:1px solid #303746; padding:6px 0; }
+.cloud-row, .cloud-row button { display:flex; align-items:center; gap:5px; }
+.cloud-row button { min-height:40px; width:auto; padding:6px; font-size:13px; }
+.cloud-row button:not(.primary) { background:transparent; border:0; color:inherit; text-align:left; }
+.cloud-row button:first-child { flex:1; min-width:0; padding-left:0; }
+.cloud-row button:last-child { color:#ff9797; min-width:36px; }
+.cloud-row svg { flex:none; }
+.cloud-row small, .recorded-sets small { color:#bac3cf; }
+.cloud-row small { display:block; margin-top:3px; }
+.recorded-sets { margin:6px 0 12px; }
+.recorded-sets > div { padding:6px; background:#151a23; margin-bottom:3px; }
+.recorded-sets strong { color:#c3ff55; }
+.recorded-sets p, .cloud-item p, .exercise-progress details p { white-space:pre-wrap; margin:5px 0; color:#c6cfdb; }

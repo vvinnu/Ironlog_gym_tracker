@@ -5,10 +5,13 @@ import AuthPage from "./features/auth/AuthPage";
 import ResetPasswordPage from "./features/auth/ResetPasswordPage";
 import { signOutAccount } from "./services/authService";
 import { DEFAULT_EXERCISE_UNIT, convertWeight } from "./utils/exerciseWeights";
+import { validCheckIn } from "./utils/weightTrends";
+import { KG_PER_LB } from "./utils/exerciseWeights";
 import { SESSION_V2, pendingKey } from "./utils/sessionV2.js";
 import { restoreTrackingCard } from "./utils/trackingModes.js";
 import { persistVersioned } from "./services/sessionRecovery.js";
-import { fetchTrackingPreferences } from "./services/workoutService.js";
+import { loadDraft, matchesDraft, removeDraft } from "./utils/cloudDrafts.js";
+import { readSession, deleteDraft, fetchTrackingPreferences } from "./services/workoutService.js";
 import { startWorkout, originalDate, recentWorkoutCount, usesLegacyRotation, recoverCloudWorkout, recoverMissingDate } from "./utils/workoutDates";
 import { getPreviousPerformance, workoutVolume, personalRecords } from "./utils/workoutCalculations";
 import { normalizeWorkoutHistory } from "./utils/workoutHistory";
@@ -72,6 +75,7 @@ export default function App(){
   const [activeWorkout,setActiveWorkout] = useState(null);
   // 02.04 - Unfinished sessions available in Supabase.
 const [preferences, setPreferences] = useState(null);
+const [deletingDraft, setDeletingDraft] = useState(false);
 const [versionBusy, setVersionBusy] = useState(false);
 const [pending, setPending] = useState(false);
 const [refreshVersion, setRefreshVersion] = useState(0);
@@ -297,6 +301,7 @@ useEffect(() => {
   useEffect(()=>{
     if(!user || !supabase) return;
     let alive=true;
+    const initialWeights = new Set(weights);
     (async()=>{
 
 // ============================================================
@@ -325,7 +330,12 @@ fetchBodyweightHistory(),
 setWorkouts(normalizeWorkoutHistory(w.data));
 
 }
-      if(b.error) setNotice(b.error.message); else setWeights(b.data||[]);
+      if (b.error) setNotice(b.error.message);
+      else setWeights(current => {
+        // A check-in may have finished while the initial history request was in flight.
+        const saved = current.filter(row => row.user_id === user.id && !initialWeights.has(row));
+        return [...saved,...(b.data || []).filter(row => !saved.some(item => item.id === row.id))];
+      });
 if (e.error) {
   setNotice(e.error.message);
 } else {
@@ -339,47 +349,45 @@ if (e.error) {
 // 02.06 - RESTORE A CLOUD WORKOUT DRAFT
 // ============================================================
 
-/**
- * 02.06 - Reconstruct a Supabase draft for the workout logger.
- * Requires confirmation before replacing local workout data.
- *
- * @param {Object} draft - Selected Supabase workout draft.
- */
+/** Serialize deletion with versioned saves without unmounting the editor. */
+async function deleteCloudDraft(draft) {
+  if (savingSession.current || restoredDraftUser.current !== user.id) return;
+  savingSession.current = true;
+  try {
+    const deleted = await removeDraft(draft, user.id, message => window.confirm(message), item => {
+      setDeletingDraft(true);
+      return deleteDraft(item);
+    }, localStorage);
+    if (!deleted || restoredDraftUser.current !== user.id) return;
+    setActiveWorkout(current => matchesDraft(current, user.id, draft.id) ? null : current);
+    setCloudDrafts(items => items.filter(item => item.id !== draft.id));
+    const {data, error} = await fetchDraftWorkouts();
+    if (restoredDraftUser.current !== user.id) return;
+    if (!error) setCloudDrafts(data);
+    setNotice(!deleted.cleared ? "Cloud draft deleted. Local cleanup failed. Review local entries before retrying." :
+      error ? "Draft deleted. Refresh to reload other drafts." : "Draft deleted.");
+  } catch (error) {
+    if (restoredDraftUser.current === user.id) setNotice(error.message);
+  } finally {
+    savingSession.current = false;
+    setDeletingDraft(false);
+  }
+}
+
+/** Reload the complete card graph before replacing any local data. */
 async function resumeCloudDraft(draft) {
   if (!user?.id || !draft?.id || !supabase) return;
 
+  try {
+    draft = await loadDraft(draft, user.id, readSession);
+    if (restoredDraftUser.current !== user.id || savingSession.current) return;
+  } catch (error) {
+    if (restoredDraftUser.current === user.id) setNotice(error.message);
+    return;
+  }
   if (!SESSION_V2 && (draft.last_request_id || draft.workout_exercises?.some(card =>
     card.tracking_mode && card.tracking_mode !== "standard"))) {
     setNotice("This cloud draft requires the updated editor. Your local workout is unchanged.");
-    return;
-  }
-
-  // 02.06.00 - Verify the cloud draft is still current.
-  try {
-    const { data: latestDraft, error } = await supabase
-      .from("workouts")
-      .select("id, status, updated_at")
-      .eq("id", draft.id)
-      .single();
-
-    if (error) {
-      throw new Error(error.message);
-    }
-
-    if (
-      latestDraft.status !== "draft" ||
-      latestDraft.updated_at !== draft.updated_at
-    ) {
-      setNotice(
-        "This cloud workout has changed on another device. " +
-        "Refresh the page before resuming it."
-      );
-      return;
-    }
-  } catch (error) {
-    setNotice(
-      `Unable to verify cloud workout: ${error.message}`
-    );
     return;
   }
 
@@ -510,7 +518,7 @@ async function resumeCloudDraft(draft) {
   // 02.14 - Prefer the latest morning measurement for
   // the Dashboard's body-weight summary.
   const latestMorningWeight = [...weights]
-    .filter(entry => entry.check_in_type === "morning")
+    .filter(entry => validCheckIn(entry) && entry.check_in_type === "morning")
     .sort((a, b) =>
       b.measurement_date.localeCompare(a.measurement_date)
     )[0];
@@ -1463,7 +1471,7 @@ setTab("History");
 
     const value = Number(entry.weight);
     const weightKg = entry.unit === "lbs"
-      ? value / 2.2046226218
+      ? value * KG_PER_LB
       : value;
 
     if (
@@ -1522,6 +1530,7 @@ setTab("History");
       );
 
       if (error) throw error;
+      if (restoredDraftUser.current !== user.id || data.user_id !== user.id) return false;
 
       // 03.01.01 - Replace an existing matching check-in.
       setWeights(previous => [
@@ -1660,7 +1669,10 @@ setTab("History");
     onSaveRotation={saveRotation}
     onAdvanceRotation={advanceRotation}
     onStartSuggestedWorkout={startSuggestedWorkout}
-    cloudDrafts={cloudDrafts}
+    cloudDrafts={cloudDrafts.filter(draft => draft.user_id === user.id)}
+    deletingDraft={deletingDraft}
+    onDeleteCloudDraft={deleteCloudDraft}
+    onPreviewCloudDraft={draft => loadDraft(draft, user.id, readSession)}
 
 
     cloudDraftsLoading={cloudDraftsLoading}
@@ -1691,9 +1703,10 @@ setTab("History");
         setTab={setTab} emptyWorkout={createEmptyWorkout}
       />}
 {tab==="Progress" && <ProgressPage
-        workouts={workouts}
+        key={user.id}
+        preferences={defaults}
+        workouts={workouts.filter(workout => workout.user_id === user.id)}
         weights={weights}
-        totalVolume={totalVolume}
         prs={prs}
         weightUnit={weightUnit}
         setWeightUnit={setWeightUnit}

@@ -66,10 +66,10 @@ export function getPreviousPerformance(workouts) {
 // 02. Session statistics
 
 /** Yield one load per measured side without splitting the logged set. */
-function measurements(set) {
+export function measurements(set) {
   if (set.tracking_mode === "timed") return [];
   if (!set.tracking_mode || set.tracking_mode === "standard") {
-    return [["standard", set.weight_kg ?? 0, set.reps]];
+    return [["standard", set.weight_kg, set.reps]];
   }
   return ["left", "right"].map(side => [
     side,

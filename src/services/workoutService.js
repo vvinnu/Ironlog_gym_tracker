@@ -72,14 +72,14 @@ export async function fetchCompletedWorkouts() {
 
 /**
  * Retrieves the signed-in user's cloud drafts,
- * including exercise cards and recorded sets.
+ * with counts only. Read the full graph on preview or resume.
  *
  * @returns {Promise<Object>} Supabase result.
  */
 export async function fetchDraftWorkouts() {
   return supabase
     .from("workouts")
-    .select("*, workout_exercises(*, workout_sets(*))")
+    .select("id,user_id,name,workout_date,updated_at,session_revision,workout_exercises(count)")
     .eq("status", "draft")
     .order("updated_at", { ascending: false });
 }
@@ -152,6 +152,10 @@ export function fetchTrackingPreferences(userId) {
 export function readSession(id) {
   return supabase.from("workouts").select("*, workout_exercises(*, workout_sets(*))")
     .eq("id", id).maybeSingle();
+}
+
+export function deleteDraft(draft) {
+  return supabase.rpc("ironlog_delete_draft", {p_id:draft.id, p_revision:draft.session_revision});
 }
 
 export function sendSession(request) {

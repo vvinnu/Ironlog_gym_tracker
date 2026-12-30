@@ -38,6 +38,10 @@ Plans, rotation, account-scoped local recovery, cloud resume, history and lazy l
 
 SESSION_V2 in sessionV2.js gates the integrated editor and versioned transport. It is enabled for production. WorkoutLogger collects complete snapshots. App owns metadata, removal IDs and preferences. sessionRecovery.js validates local storage and reconciles acknowledgements with workoutService reads. The v1 RPC lacks a stable insert ID, exact start and rotation linkage. A local warning guards uncertain first inserts. See [tracking](UNILATERAL.md) and the [upgrade procedure](../supabase/verification/README.md#5-production-upgrade-procedure).
 
+### Cloud drafts and exercise progress
+
+workoutService.js lists draft counts and reads full sets on demand. App coordinates deletion with saves. cloudDrafts.js checks revisions and scopes local cleanup to the acknowledged account and session. Deployment requires the proposed delete RPC. ExerciseProgress derives mode-specific series from completed history via exerciseProgress.js, with inclusive calendar ranges and per-date maxima. RecordedSets is shared with cloud previews.
+
 ## 08. Maintenance
 
 Follow [coding standards](CODING_STANDARDS.md). Update this map and affected QA cases when ownership or payload shapes change. Never run the master schema as an upgrade.

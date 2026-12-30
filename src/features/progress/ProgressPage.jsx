@@ -7,9 +7,10 @@
  * Related: src/components/AppShared.jsx; src/services/workoutService.js
  * Receives application state/actions as props; no Supabase calls here.
  */
-import { workoutVolume } from "../../utils/workoutCalculations";
+import { validCheckIn, volumeBars } from "../../utils/weightTrends";
 import React,{ lazy ,Suspense,useState} from "react";
 import { Empty } from "../../components/AppShared";
+import ExerciseProgress from "./ExerciseProgress";
 import BodyWeightCheckIn from "../../components/BodyWeightCheckIn";
 
 // 01.01 - Load the chart library separately.
@@ -27,8 +28,8 @@ import { fmt } from "../../utils/formatters";
  */
 export default function ProgressPage({
   workouts,
+  preferences,
   weights,
-  totalVolume,
   prs,
   weightUnit,
   setWeightUnit,
@@ -40,15 +41,15 @@ export default function ProgressPage({
 
   // 01.03 - Show the most recent check-ins first.
   const recentWeights = [...weights]
-    .filter(entry =>
-      ["morning", "bedtime"].includes(entry.check_in_type)
-    )
+    .filter(validCheckIn)
     .sort((a, b) =>
       b.measurement_date.localeCompare(a.measurement_date) ||
-      b.check_in_type.localeCompare(a.check_in_type)
+      a.check_in_type.localeCompare(b.check_in_type)
     )
     .slice(0, 10);  return (
-      <section className="content"><div className="welcome-row"><div><div className="eyebrow">THE BIG PICTURE</div><h1>Your <span>progress.</span></h1><p className="muted">Measure consistency, strength and body-weight trends.</p></div></div><div className="two-col">
+      <section className="content"><div className="welcome-row"><div><div className="eyebrow">THE BIG PICTURE</div><h1>Your <span>progress.</span></h1><p className="muted">Measure consistency, strength and body-weight trends.</p></div></div>
+        <ExerciseProgress workouts={workouts} preferences={preferences}/>
+        <div className="two-col">
         {/* 01.04 - Compact body-weight check-in and trends. */}
         <div className="panel">
           <div className="panel-head">
@@ -133,6 +134,16 @@ export default function ProgressPage({
               })
             )}
           </div>
-        </div><div className="panel"><div className="panel-head"><div><div className="eyebrow">TRAINING VOLUME</div><h2>Recent sessions</h2></div></div>{workouts.slice(0,8).map(w=><div className="volume-row" key={w.id}><span>{new Date(w.workout_date+"T12:00:00").toLocaleDateString(undefined,{month:"short",day:"numeric"})}</span><div className="volume-bar"><i style={{width:`${Math.min(100,(workoutVolume(w.sets)/Math.max(1,totalVolume))*100*4)}%`}}/></div><b>{fmt(workoutVolume(w.sets))}</b></div>)}{!workouts.length&&<Empty title="No training data yet" text="Log a few workouts to see your volume trend."/>}</div></div><div className="panel"><div className="panel-head"><div><div className="eyebrow">PERSONAL BESTS</div><h2>Best logged weight by exercise</h2></div></div>{prs.length?<div className="record-grid">{prs.map(({key,name,kg})=><div className="record" key={key}><span>{name}</span><b>{fmt(kg)} <small>kg</small></b></div>)}</div>:<Empty title="Your first PR is waiting" text="Start logging sets to build your personal records."/>}</div></section>
+        </div><div className="panel"><div className="panel-head"><div><div className="eyebrow">TRAINING VOLUME</div><h2>Recent sessions</h2><small className="muted">kg &times; reps &middot; relative to recent peak</small></div></div>
+          {volumeBars(workouts).map(({workout,volume,percent}) => (
+            <div className="volume-row" key={workout.id}>
+              <span>{new Date(workout.workout_date+"T12:00:00").toLocaleDateString(undefined,{month:"short",day:"numeric"})}</span>
+              <div className="volume-bar" role="img" aria-label={percent == null ? "No volume comparison" : fmt(percent)+"% of recent peak"}>
+                <i style={{width:(percent ?? 0)+"%"}}/>
+              </div>
+              <b>{volume == null ? "-" : fmt(volume)}</b>
+            </div>
+          ))}
+          {!workouts.length&&<Empty title="No training data yet" text="Log a few workouts to see your volume trend."/>}</div></div><div className="panel"><div className="panel-head"><div><div className="eyebrow">PERSONAL BESTS</div><h2>Best logged weight by exercise</h2></div></div>{prs.length?<div className="record-grid">{prs.map(({key,name,kg})=><div className="record" key={key}><span>{name}</span><b>{fmt(kg)} <small>kg</small></b></div>)}</div>:<Empty title="Your first PR is waiting" text="Start logging sets to build your personal records."/>}</div></section>
   );
 }

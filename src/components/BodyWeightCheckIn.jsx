@@ -7,6 +7,7 @@
  */
 
 import React, { useEffect, useState } from "react";
+import { KG_PER_LB } from "../utils/exerciseWeights";
 import { Sun, Moon } from "lucide-react";
 
 // 01.01 - Return the current local calendar date.
@@ -33,7 +34,9 @@ export default function BodyWeightCheckIn({
 }) {
   const [type, setType] = useState("morning");
   const [date, setDate] = useState(localDate);
-  const [weight, setWeight] = useState("");
+  const [input, setInput] = useState({value:"",unit:"kg"});
+  const weight = !input.value || input.unit === weightUnit ? input.value :
+    String(Number((input.value * (weightUnit === "kg" ? KG_PER_LB : 1/KG_PER_LB)).toFixed(4)));
 
   // 01.03 - Find an existing check-in for the selected slot.
   const existing = weights.find(entry =>
@@ -43,43 +46,8 @@ export default function BodyWeightCheckIn({
 
   // 01.04 - Populate the form when editing an existing entry.
   useEffect(() => {
-    if (!existing) {
-      setWeight("");
-      return;
-    }
-
-    const kg = Number(existing.weight_kg);
-    setWeight(
-      (weightUnit === "lbs" ? kg * 2.2046226218 : kg)
-        .toFixed(1)
-    );
+    setInput({value:existing?.weight_kg == null ? "" : String(existing.weight_kg),unit:"kg"});
   }, [existing?.id, existing?.weight_kg, date, type]);
-
-  /**
-   * 01.05 - Change display units.
-   * The numeric value is converted, not reinterpreted.
-   *
-   * @param {"kg"|"lbs"} nextUnit
-   */
-  function changeUnit(nextUnit) {
-    if (nextUnit === weightUnit) return;
-
-    setWeight(current => {
-      if (!current.trim()) return "";
-
-      const value = Number(current);
-      if (!Number.isFinite(value)) return current;
-
-      // 01.05.01 - Keep conversion precision until saving.
-      return String(Number((
-        nextUnit === "lbs"
-          ? value * 2.2046226218
-          : value / 2.2046226218
-      ).toFixed(4)));
-    });
-
-    setWeightUnit(nextUnit);
-  }
 
   /**
    * 01.06 - Submit the selected check-in.
@@ -87,16 +55,7 @@ export default function BodyWeightCheckIn({
   async function handleSubmit(event) {
     event.preventDefault();
 
-    const saved = await logWeight({
-      weight,
-      unit: weightUnit,
-      date,
-      type,
-    });
-
-    if (saved) {
-      // Keep the saved value visible for editing.
-    }
+    await logWeight({weight:input.value,unit:input.unit,date,type});
   }
 
   return (
@@ -111,7 +70,7 @@ export default function BodyWeightCheckIn({
               type="button"
               aria-pressed={weightUnit === unit}
               className={weightUnit === unit ? "active" : ""}
-              onClick={() => changeUnit(unit)}
+              onClick={() => setWeightUnit(unit)}
             >
               {unit}
             </button>
@@ -148,7 +107,7 @@ export default function BodyWeightCheckIn({
             min="0.1"
             step="any"
             value={weight}
-            onChange={event => setWeight(event.target.value)}
+            onChange={event => setInput({value:event.target.value,unit:weightUnit})}
             placeholder="0.0"
             required
           />

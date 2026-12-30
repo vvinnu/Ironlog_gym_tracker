@@ -35,3 +35,7 @@ Security references include [PostgreSQL function ownership and definer safety](h
 `20261230_002_timed_drafts.sql` requires both prior session migrations. It reuses duration_seconds and weight_kg, marks draft rows with draft_only and checks all cards at completion. Do not release the updated logger before the migration passes verification.
 
 After approval, rehearse on IronLog-Test with synthetic records. Compare existing rows across all original columns before and after migration. Follow the timed checks in docs/QA.md and independently submit incomplete completion requests through the RPC. Verify rejection leaves the draft, revision and rotation unchanged. Correct the sets, complete once and check that no completed set has draft_only enabled. Confirm completed records remain immutable.
+
+## Pending cloud draft deletion
+
+20261230_003_delete_draft.sql requires the prior session migrations. Only the authenticated RPC can request a draft deletion. The writer checks owner, status and revision on the locked row. Existing foreign keys cascade to exercises and sets. The private reservation table stores one UUID per new workout and reserves older IDs on deletion, blocking stale inserts even with a fresh request ID. No workout is removed by applying the migration. Rehearse the focused checks in docs/QA.md after approval before releasing the UI.

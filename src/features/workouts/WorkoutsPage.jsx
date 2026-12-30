@@ -18,6 +18,7 @@ import {
   BookOpen,
 } from "lucide-react";
 import { confirmMissingDate } from "../../utils/workoutDates";
+import CloudDraft from "./CloudDraft";
 import WorkoutLogger from "../../components/WorkoutLogger";
 import WorkoutPlans from "./WorkoutPlans";
 import WorkoutRotation from "./WorkoutRotation";
@@ -80,6 +81,9 @@ export default function WorkoutsPage({
 
   cloudDraftsLoading = false,
   onResumeCloudDraft,
+  deletingDraft,
+  onDeleteCloudDraft,
+  onPreviewCloudDraft,
   activeWorkout,
   setActiveWorkout,
   exerciseList,
@@ -155,7 +159,7 @@ export default function WorkoutsPage({
   return (
 
 
-      <section className="content">
+      <section className="content" inert={deletingDraft ? "" : undefined} aria-busy={deletingDraft}>
         {/* ============================================================
             03.05 - WORKOUT WORKSPACE HEADER
         ============================================================ */}
@@ -442,32 +446,10 @@ export default function WorkoutsPage({
     {cloudDraftsLoading ? (
       <p className="muted">Checking Supabase for drafts...</p>
     ) : (
-      <>
-<p className="muted">
-  Resume a workout saved to Supabase.
-  Replacing an existing local workout requires confirmation.
-</p>
-
-        {cloudDrafts.map(draft => (
-          <div key={draft.id} className="field">
-            <strong>{draft.name}</strong>
-            <small className="muted">
-              {draft.workout_date}
-              {" · "}
-              {draft.workout_exercises?.length || 0} exercises
-            </small>
-
-            {/* 00.01 - Resume a selected cloud workout. */}
-            <button
-              type="button"
-              className="primary"
-              onClick={() => onResumeCloudDraft(draft)}
-            >
-              Resume Workout
-            </button>
-          </div>
-        ))}
-      </>
+      cloudDrafts.map(draft => (
+        <CloudDraft key={draft.id + ":" + draft.session_revision} draft={draft}
+          preview={onPreviewCloudDraft} resume={onResumeCloudDraft} remove={onDeleteCloudDraft} />
+      ))
     )}
   </div>
 )}

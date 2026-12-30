@@ -520,60 +520,14 @@ useEffect(() => {
                       borderRadius: "10px",
                     }}
                   >
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        gap: "12px",
-                      }}
-                    >
-                      <div>
-                        <strong>Previous Performance</strong>
-
-                        {previous && (
-                          <div
-                            style={{
-                              fontSize: "12px",
-                              opacity: 0.7,
-                              marginTop: "4px",
-                            }}
-                          >
-                            {previous.workout_name || "Workout"}
-                            {" · "}
-                            {previous.workout_date}
-                          </div>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        aria-label={
-                          card.previousCollapsed
-                            ? "Expand previous performance"
-                            : "Collapse previous performance"
-                        }
-                        aria-expanded={!card.previousCollapsed}
-                        onClick={() =>
-                          togglePreviousPerformance(card.id)
-                        }
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "5px",
-                        }}
-                      >
-                        {card.previousCollapsed ? (
-                          <ChevronDown size={16} />
-                        ) : (
-                          <ChevronUp size={16} />
-                        )}
-
-                        {card.previousCollapsed
-                          ? "Expand"
-                          : "Collapse"}
-                      </button>
-                    </div>
+                    <button type="button" className="previous-heading"
+                      aria-expanded={!card.previousCollapsed}
+                      onClick={() => togglePreviousPerformance(card.id)}>
+                      <span><strong>Previous Performance</strong>
+                        {previous && <small>{previous.workout_name || "Workout"} &middot; {previous.workout_date}</small>}
+                      </span>
+                      {card.previousCollapsed ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
+                    </button>
 
                     {!card.previousCollapsed && (
                       <div style={{ marginTop: "14px" }}>

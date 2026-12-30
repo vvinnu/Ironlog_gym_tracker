@@ -1,0 +1,17 @@
+.exercise-progress { min-width:0; overflow-wrap:anywhere; font-size:14px; }
+.exercise-progress h3 { margin:15px 0 6px; }
+.trend-controls, .trend-summary, .trend-sides { display:flex; gap:8px; margin:10px 0; }
+.trend-controls { flex-wrap:wrap; }
+.exercise-progress label { display:block; flex:1 1 125px; min-width:0; font-size:13px; color:#cbd4df; }
+.exercise-progress :is(input,select) { display:block; box-sizing:border-box; width:100%; min-width:0; margin-top:4px; padding:8px; min-height:40px; background:#111722; color:white; border:1px solid #394354; border-radius:8px; }
+.trend-summary > div, .trend-sides button { min-width:0; flex:1; background:#171f29; padding:8px; border-radius:8px; font-size:13px; line-height:1.6; }
+.trend-sides button { border:0; color:white; min-height:40px; padding:4px; }
+.trend-sides button[aria-pressed=true] { color:#111; background:#baff49; }
+.trend-summary strong, .trend small { color:#baff49; }
+.trend-summary .right-side strong, .trend small span { color:#6edbff; }
+.exercise-progress details { border-top:1px solid #303746; }
+.exercise-progress summary { cursor:pointer; padding:10px 0; list-style:none; }
+.exercise-progress summary svg { vertical-align:middle; margin-right:5px; }
+.exercise-progress details[open] summary svg { transform:rotate(180deg); }
+.exercise-progress summary small { display:block; margin-left:21px; color:#b9c4d1; }
+.exercise-progress .recharts-tooltip-wrapper { font-size:12px; }
