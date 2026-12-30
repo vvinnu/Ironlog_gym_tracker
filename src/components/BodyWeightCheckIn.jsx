@@ -109,6 +109,7 @@ export default function BodyWeightCheckIn({
             <button
               key={unit}
               type="button"
+              aria-pressed={weightUnit === unit}
               className={weightUnit === unit ? "active" : ""}
               onClick={() => changeUnit(unit)}
             >

@@ -1,18 +1,11 @@
-.tracking-rows, .tracking-rows label, .tracking-rows fieldset {
+.tracking-rows, .tracking-rows label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   min-width: 0;
 }
-.tracking-rows fieldset {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  border: 1px solid #394454;
-  border-radius: 10px;
-  padding: 10px;
-  margin: 0;
-}
-.tracking-rows .shared-load { grid-column: 1 / -1; }
 .tracking-rows label { font-size: 13px; }
-.tracking-rows input, .tracking-rows select, .tracking-rows button {
+.tracking-rows input, .tracking-rows select, .tracking-rows [role="alert"] button {
   min-width: 0;
   min-height: 44px;
   font-size: 16px;
@@ -22,4 +15,54 @@
   background: #0e141d;
   color: #fff;
 }
-.tracking-rows button[aria-pressed="true"] { border-color: #4ade80; color: #4ade80; }
+
+.tracking-sets {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0 5px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.tracking-sets th {
+  color: #a1adbc;
+  font-size: 12px;
+  white-space: nowrap;
+  padding: 0;
+}
+.tracking-sets thead th:first-child { width: 28px; }
+.tracking-sets thead th[aria-label] { width: 40px; }
+.tracking-sets td { padding: 0 3px; }
+.tracking-sets td:last-child { padding-right: 0; }
+.tracking-sets input {
+  display: block;
+  width: 100%;
+  padding: 0 2px;
+  text-align: center;
+  appearance: textfield;
+}
+.tracking-sets input::-webkit-inner-spin-button,
+.tracking-sets input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.tracking-sets button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #c9d2df;
+}
+.tracking-sets button:hover { background: #272e39; }
+.tracking-sets :focus-visible { outline: 2px solid var(--lime); }
+
+@media (max-width: 420px) {
+  .ironlog-card { padding-inline: 8px; }
+  .tracking-sets thead th:first-child { width: 20px; }
+  .tracking-sets thead th[aria-label] { width: 32px; }
+  .tracking-sets td { padding-inline: 2px; }
+  .tracking-sets thead th { font-size: 10px; }
+}

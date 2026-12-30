@@ -637,10 +637,29 @@
   font-weight: 700;
 }
 
-.bw-unit-toggle button.active,
 .bw-chart-filters button.active {
   background: #a3e635;
   color: #10150a;
+}
+
+/* Shared exercise and body-weight units, including mobile tap states. */
+:is(.bw-unit-toggle, .ironlog-unit-toggle) button {
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-fill-color: currentColor;
+  background: #0e141d;
+  color: #fff;
+}
+
+:is(.bw-unit-toggle, .ironlog-unit-toggle) button:is(.active, [aria-pressed="true"]) {
+  background: var(--lime);
+  border-color: var(--lime);
+  color: #10150a;
+}
+
+:is(.bw-unit-toggle, .ironlog-unit-toggle) button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }
 
 /* 13.03 - Morning and bedtime buttons */
