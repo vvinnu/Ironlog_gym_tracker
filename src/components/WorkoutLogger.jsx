@@ -158,7 +158,7 @@ useEffect(() => {
     }));
   };
 
-    const copyPreviousSets = card => {
+  const copyPreviousSets = card => {
     const previous = previousPerformance[card.exercise_id];
 
     if (!previous || !previous.sets?.length) {
@@ -166,26 +166,20 @@ useEffect(() => {
       return;
     }
 
+    const mode = previous.tracking_mode || "standard";
+    const setFields = [...fields[card.tracking_mode || "standard"], "notes", "duration_seconds", "distance_km"];
+    const hasSetData = card.rows.some(row =>
+      row.cloud_id || setFields.some(key => row[key] != null && row[key] !== "")
+    );
+    if (hasSetData && !window.confirm(
+      "Replace all sets including notes and metrics with previous " + mode + " measurements?"
+    )) return;
+
     if (SESSION_V2) {
-      const mode = previous.tracking_mode || "standard";
-      if (!window.confirm("Replace all sets including notes and metrics with previous " + mode + " measurements?")) return;
       const rows = copyTrackingRows(previous, card.weight_unit).map(row => ({...row, id:crypto.randomUUID()}));
       onRemove(null, card.rows);
       updateCard(card.id, c => ({...c, tracking_mode:mode, rows, saved:false}));
       return;
-    }
-
-    const hasEnteredValues = card.rows.some(
-      row => row.weight !== "" || row.reps !== ""
-    );
-
-    if (hasEnteredValues) {
-      const confirmed = window.confirm(
-        `Replace today's entered sets for ${card.name} ` +
-        "with the previous performance?"
-      );
-
-      if (!confirmed) return;
     }
 
     const copiedRows = [...previous.sets]
