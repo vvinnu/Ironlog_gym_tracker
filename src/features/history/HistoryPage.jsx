@@ -7,6 +7,7 @@
  * Related: src/components/AppShared.jsx; src/services/workoutService.js
  * Receives application state/actions as props; no Supabase calls here.
  */
+import { displayMeasurement } from "../../utils/exerciseWeights";
 import React from "react";
 import { Plus,ChevronDown  } from "lucide-react";
 import { WorkoutRow, Empty } from "../../components/AppShared";
@@ -172,15 +173,11 @@ export default function HistoryPage({ workouts, setActiveWorkout, setTab, emptyW
                                 </span>
 
                                 <span className="history-set-weight">
-                                  {set.weight_kg != null
-                                    ? `${set.weight ?? set.weight_kg} ${set.weight_unit || "kg"}`
-                                    : "—"}
+                                  {displayMeasurement(set, "weight")}
                                 </span>
 
                                 <span className="history-set-reps">
-                                  {set.reps != null
-                                    ? set.reps
-                                    : "—"}
+                                  {displayMeasurement(set, "reps")}
                                 </span>
 
                                 {/* 01.02.07 - Optional set metrics. */}

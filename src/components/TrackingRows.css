@@ -1,0 +1,25 @@
+.tracking-rows, .tracking-rows label, .tracking-rows fieldset {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.tracking-rows fieldset {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1px solid #394454;
+  border-radius: 10px;
+  padding: 10px;
+  margin: 0;
+}
+.tracking-rows .shared-load { grid-column: 1 / -1; }
+.tracking-rows label { font-size: 13px; }
+.tracking-rows input, .tracking-rows select, .tracking-rows button {
+  min-width: 0;
+  min-height: 44px;
+  font-size: 16px;
+  border: 1px solid #394454;
+  border-radius: 9px;
+  padding: 8px;
+  background: #0e141d;
+  color: #fff;
+}
+.tracking-rows button[aria-pressed="true"] { border-color: #4ade80; color: #4ade80; }

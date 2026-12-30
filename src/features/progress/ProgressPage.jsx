@@ -7,6 +7,7 @@
  * Related: src/components/AppShared.jsx; src/services/workoutService.js
  * Receives application state/actions as props; no Supabase calls here.
  */
+import { workoutVolume } from "../../utils/workoutCalculations";
 import React,{ lazy ,Suspense,useState} from "react";
 import { Empty } from "../../components/AppShared";
 import BodyWeightCheckIn from "../../components/BodyWeightCheckIn";
@@ -132,6 +133,6 @@ export default function ProgressPage({
               })
             )}
           </div>
-        </div><div className="panel"><div className="panel-head"><div><div className="eyebrow">TRAINING VOLUME</div><h2>Recent sessions</h2></div></div>{workouts.slice(0,8).map(w=><div className="volume-row" key={w.id}><span>{new Date(w.workout_date+"T12:00:00").toLocaleDateString(undefined,{month:"short",day:"numeric"})}</span><div className="volume-bar"><i style={{width:`${Math.min(100,(w.sets.reduce((a,s)=>a+(Number(s.weight_kg)||0)*(Number(s.reps)||0),0)/Math.max(1,totalVolume))*100*4)}%`}}/></div><b>{fmt(w.sets.reduce((a,s)=>a+(Number(s.weight_kg)||0)*(Number(s.reps)||0),0))}</b></div>)}{!workouts.length&&<Empty title="No training data yet" text="Log a few workouts to see your volume trend."/>}</div></div><div className="panel"><div className="panel-head"><div><div className="eyebrow">PERSONAL BESTS</div><h2>Best logged weight by exercise</h2></div></div>{Object.keys(prs).length?<div className="record-grid">{Object.entries(prs).map(([n,v])=><div className="record" key={n}><span>{n}</span><b>{fmt(v)} <small>kg</small></b></div>)}</div>:<Empty title="Your first PR is waiting" text="Start logging sets to build your personal records."/>}</div></section>
+        </div><div className="panel"><div className="panel-head"><div><div className="eyebrow">TRAINING VOLUME</div><h2>Recent sessions</h2></div></div>{workouts.slice(0,8).map(w=><div className="volume-row" key={w.id}><span>{new Date(w.workout_date+"T12:00:00").toLocaleDateString(undefined,{month:"short",day:"numeric"})}</span><div className="volume-bar"><i style={{width:`${Math.min(100,(workoutVolume(w.sets)/Math.max(1,totalVolume))*100*4)}%`}}/></div><b>{fmt(workoutVolume(w.sets))}</b></div>)}{!workouts.length&&<Empty title="No training data yet" text="Log a few workouts to see your volume trend."/>}</div></div><div className="panel"><div className="panel-head"><div><div className="eyebrow">PERSONAL BESTS</div><h2>Best logged weight by exercise</h2></div></div>{prs.length?<div className="record-grid">{prs.map(({key,name,kg})=><div className="record" key={key}><span>{name}</span><b>{fmt(kg)} <small>kg</small></b></div>)}</div>:<Empty title="Your first PR is waiting" text="Start logging sets to build your personal records."/>}</div></section>
   );
 }

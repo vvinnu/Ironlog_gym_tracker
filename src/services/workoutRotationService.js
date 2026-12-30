@@ -17,19 +17,7 @@ import { supabase } from "../supabase";
 export async function fetchActiveRotation() {
   return supabase
     .from("workout_rotations")
-    .select(`
-      id,
-      user_id,
-      name,
-      is_active,
-      next_position,
-      workout_rotation_steps (
-        id,
-        position,
-        kind,
-        plan_id
-      )
-    `)
+    .select("*, workout_rotation_steps(id, position, kind, plan_id)")
     .eq("is_active", true)
     .maybeSingle();
 }
@@ -158,13 +146,16 @@ export async function advanceWorkoutRotation(rotation) {
   const index = steps.findIndex(step => step.id === current.id);
   const nextPosition = steps[(index + 1) % steps.length].position;
 
-  const result = await supabase
+  let update = supabase
     .from("workout_rotations")
     .update({ next_position: nextPosition })
     .eq("id", rotation.id)
     .eq("is_active", true)
-    .eq("next_position", rotation.next_position)
-    .select("id");
+    .eq("next_position", rotation.next_position);
+  if (rotation.rotation_revision != null) {
+    update = update.eq("rotation_revision", rotation.rotation_revision);
+  }
+  const result = await update.select("id");
 
   if (result.error) return result;
 

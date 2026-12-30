@@ -4,8 +4,11 @@ import App from "./App.jsx";
 import "./styles.css";
 
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
-  window.addEventListener("load", () => navigator.serviceWorker.register(
-  `${import.meta.env.BASE_URL}sw.js`
-).catch(() => {}));
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, {
+      scope: import.meta.env.BASE_URL,
+      updateViaCache: "none",
+    }).catch(() => console.warn("IronLog service worker registration failed."));
+  });
 }
 createRoot(document.getElementById("root")).render(<React.StrictMode><App /></React.StrictMode>);

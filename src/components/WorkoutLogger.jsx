@@ -2,7 +2,10 @@
 import { useEffect,useState } from "react";
 import { Plus, Save, ChevronDown, ChevronUp, X } from "lucide-react";
 import "./WorkoutLogger.css";
-import { DEFAULT_EXERCISE_UNIT, convertWeight, formatSetWeight } from "../utils/exerciseWeights";
+import TrackingRows from "./TrackingRows.jsx";
+import { SESSION_V2 } from "../utils/sessionV2.js";
+import { copyTrackingRows, fields, trackingPayload } from "../utils/trackingModes.js";
+import { DEFAULT_EXERCISE_UNIT, convertWeight, displayMeasurement } from "../utils/exerciseWeights";
 
 const blankRows = () =>
   Array.from({ length: 3 }, (_, i) => ({
@@ -13,6 +16,9 @@ const blankRows = () =>
 
 export default function WorkoutLogger({
   userId,
+  preferences,
+  workout,
+  onRemove,
   exercises,
   previousPerformance = {},
   initialCards = null,
@@ -82,7 +88,8 @@ useEffect(() => {
         id: crypto.randomUUID(),
         exercise_id: exercise.id,
         name: exercise.name,
-        weight_unit: previousPerformance[exercise.id]?.weight_unit || DEFAULT_EXERCISE_UNIT,
+        tracking_mode: SESSION_V2 ? preferences?.[exercise.id]?.tracking_mode || previousPerformance[exercise.id]?.tracking_mode || "standard" : "standard",
+        weight_unit: preferences?.[exercise.id]?.weight_unit || previousPerformance[exercise.id]?.weight_unit || DEFAULT_EXERCISE_UNIT,
         rows: blankRows(),
         collapsed: false,
         previousCollapsed: false,
@@ -117,9 +124,10 @@ useEffect(() => {
     if (from === unit) return;
     updateCard(card.id, current => ({
       ...current, weight_unit: unit, saved: false,
-      rows: current.rows.map(row => ({ ...row,
-        weight: convertWeight(row.weight, from, unit),
-      })),
+      rows: current.rows.map(row => {
+        const source = row.originalLoad || { weight: row.weight, unit: from };
+        return { ...row, originalLoad: source, weight: convertWeight(source.weight, source.unit, unit) };
+      }),
     }));
   };
 
@@ -129,7 +137,7 @@ useEffect(() => {
       saved: false,
       rows: card.rows.map(row =>
         row.id === rowId
-          ? { ...row, [field]: value }
+          ? { ...row, [field]: value, originalLoad: field === "weight" ? undefined : row.originalLoad }
           : row
       ),
     }));
@@ -155,6 +163,15 @@ useEffect(() => {
 
     if (!previous || !previous.sets?.length) {
       setMessage("No previous sets available to copy.");
+      return;
+    }
+
+    if (SESSION_V2) {
+      const mode = previous.tracking_mode || "standard";
+      if (!window.confirm("Replace all sets including notes and metrics with previous " + mode + " measurements?")) return;
+      const rows = copyTrackingRows(previous, card.weight_unit).map(row => ({...row, id:crypto.randomUUID()}));
+      onRemove(null, card.rows);
+      updateCard(card.id, c => ({...c, tracking_mode:mode, rows, saved:false}));
       return;
     }
 
@@ -265,12 +282,34 @@ useEffect(() => {
     }));
   };
 
-  const buildPayload = () =>
-    cards.map(card => ({
+  const buildPayload = () => {
+    if (SESSION_V2) {
+      for (const card of cards) {
+        const keys = fields[card.tracking_mode || "standard"];
+        let skipped = false;
+        let review = false;
+        for (const row of card.rows) {
+          const count = keys.filter(k => row[k] !== "" && row[k] != null).length;
+          if (!count && row.duration_seconds == null && row.distance_km == null) {
+            if (row.cloud_id) throw new Error("Use Remove set to delete a stored set.");
+            skipped = true;
+          } else if (skipped || (count && count < keys.length)) review = true;
+        }
+        if (review && !window.confirm(card.name + " has gaps or partial entries. Skip empty rows and keep partial sets?")) {
+          throw new Error("Review your sets before saving.");
+        }
+      }
+      return cards.map(trackingPayload);
+    }
+    if (cards.some(card => card.tracking_mode && card.tracking_mode !== "standard")) {
+      throw new Error("Keep this side-specific draft for the updated editor.");
+    }
+    return cards.map(card => ({
       exercise_id: card.exercise_id,
       weight_unit: card.weight_unit || "kg",
       sets: prepareSets(card),
     }));
+  };
 
   const saveExercise = async card => {
     if (busy) return;
@@ -281,6 +320,7 @@ useEffect(() => {
       setBusy(true);
       setMessage("");
 
+      if (SESSION_V2) return await onSaveExercise(cards);
       await onSaveExercise(payload);
 
       setCards(previous =>
@@ -311,6 +351,7 @@ useEffect(() => {
       setBusy(true);
       setMessage("");
 
+      if (SESSION_V2) return await onSaveWorkout(cards);
       await onSaveWorkout(payload);
 
       localStorage.removeItem(draftKey);
@@ -326,17 +367,22 @@ useEffect(() => {
   
   const removeExercise = card => {
     if (
-      card.rows.some(r => r.weight !== "" || r.reps !== "") &&
+      (SESSION_V2 || card.rows.some(r => r.weight !== "" || r.reps !== "")) &&
       !window.confirm(
         `Remove ${card.name} and its entered sets?`
       )
     ) return;
 
+    if (SESSION_V2) onRemove(card, card.rows);
     setCards(previous =>
       previous.filter(item => item.id !== card.id)
     );
   };
 
+  if (!SESSION_V2 && (workout?.last_request_id || workout?.save_version === 2 ||
+      cards.some(card => card.tracking_mode && card.tracking_mode !== "standard"))) {
+    return <p role="alert">Your draft is retained. Resume with the updated editor.</p>;
+  }
   return (
     <div className="ironlog-logger">
       <h2>Workout in progress</h2>
@@ -538,11 +584,11 @@ useEffect(() => {
                                     <span>{set.set_number}</span>
 
                                     <span>
-                                      {formatSetWeight(set)}
+                                      {displayMeasurement(set, "weight")}
                                     </span>
 
                                     <span>
-                                      {set.reps ?? "—"}
+                                      {displayMeasurement(set, "reps")}
                                     </span>
                                   </div>
                                 ))}
@@ -551,14 +597,16 @@ useEffect(() => {
                             <button
                               type="button"
                               className="ironlog-add-set"
-                              disabled={busy}
+                              disabled={busy || (!SESSION_V2 && previous.tracking_mode !== "standard")}
                               onClick={() =>
                                 copyPreviousSets(card)
                               }
                               style={{ marginTop: "12px" }}
                             >
                               <Save size={16} />
-                              Copy to Today's Sets
+                              {SESSION_V2 || previous.tracking_mode === "standard"
+                                ? "Copy to Today's Sets"
+                                : "Side-specific sets require the updated editor"}
                             </button>
                           </>
                         ) : (
@@ -648,6 +696,13 @@ useEffect(() => {
                 );
               })()}
 
+              {SESSION_V2 ? <TrackingRows card={card} disabled={busy}
+                onChange={changed => updateCard(card.id, () => changed)}
+                onRemove={row => {
+                  if (!window.confirm("Remove this set and its measurements?")) return;
+                  onRemove(null, [row]);
+                  updateCard(card.id, c => ({...c, saved:false, rows:c.rows.filter(r => r.id !== row.id)}));
+                }} /> : <>
               <div className="ironlog-unit-toggle" role="group" aria-label={`Weight unit for ${card.name}`}>
                 { ["kg", "lbs"].map(unit => (
                   <button key={unit} type="button" disabled={busy}
@@ -704,6 +759,7 @@ useEffect(() => {
               >
                 <Plus size={16} /> Add another set
               </button>
+              </>}
 
               <button
                 className="ironlog-save-exercise"
@@ -717,6 +773,8 @@ useEffect(() => {
         </div>
       ))}
 
+      {SESSION_V2 && !cards.length && workout.removed_card_ids?.length > 0 &&
+        <button disabled={busy} onClick={() => saveExercise({})}>Save removals</button>}
       {message && <p role="status">{message}</p>}
 
       <button

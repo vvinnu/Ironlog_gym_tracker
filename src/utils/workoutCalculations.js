@@ -41,13 +41,7 @@ export function getPreviousPerformance(workouts) {
         groupedExercises[set.exercise_id] = [];
       }
 
-      groupedExercises[set.exercise_id].push({
-        set_number: set.set_number,
-        weight_kg: set.weight_kg,
-        weight: set.weight,
-        weight_unit: set.weight_unit,
-        reps: set.reps,
-      });
+      groupedExercises[set.exercise_id].push({ ...set });
     }
 
     for (const [exerciseId, sets] of Object.entries(groupedExercises)) {
@@ -59,6 +53,7 @@ export function getPreviousPerformance(workouts) {
         workout_date: workout.workout_date,
         workout_name: workout.name,
         workout_notes: workout.notes || "",
+        tracking_mode: sets[0]?.tracking_mode || "standard",
         weight_unit: sets[0]?.weight_unit || "kg",
         sets: sets.sort((a, b) => a.set_number - b.set_number),
       };
@@ -66,4 +61,47 @@ export function getPreviousPerformance(workouts) {
   }
 
   return latest;
+}
+// 02. Session statistics
+
+/** Yield one load per measured side without splitting the logged set. */
+function measurements(set) {
+  if (!set.tracking_mode || set.tracking_mode === "standard") {
+    return [["standard", set.weight_kg ?? 0, set.reps]];
+  }
+  return ["left", "right"].map(side => [
+    side,
+    set.tracking_mode === "shared" ? set.weight_kg : set[side + "_weight_kg"],
+    set[side + "_reps"],
+  ]);
+}
+
+/** Sum kilogram-reps once per measurement. */
+export function workoutVolume(sets) {
+  let volume = 0;
+  for (const set of sets) {
+    for (const [, weight, reps] of measurements(set)) {
+      volume += Number(weight || 0) * Number(reps || 0);
+    }
+  }
+  return volume;
+}
+
+/** Group by library ID and side. A legacy snapshot can identify only its own card. */
+export function personalRecords(sets) {
+  const records = new Map();
+  sets.forEach((set, index) => {
+    const identity = set.exercise_id ? "exercise:" + set.exercise_id
+      : set.workout_exercise_id ? "card:" + set.workout_exercise_id : "row:" + index;
+    for (const [side, weight, reps] of measurements(set)) {
+      if (weight == null || (set.tracking_mode === "shared" && reps == null)) continue;
+      const key = identity + ":" + side;
+      const kg = Number(weight);
+      if (records.has(key) && records.get(key).kg >= kg) continue;
+      const snapshot = set.exercise_name || "Unknown exercise";
+      const name = side === "standard" ? snapshot : snapshot + " (" + side + ")";
+      records.set(key, { key, name, kg });
+    }
+  });
+  return [...records.values()];
 }

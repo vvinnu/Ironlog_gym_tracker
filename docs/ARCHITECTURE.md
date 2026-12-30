@@ -1,195 +1,43 @@
-# IronLog Architecture
-
-**Stack:** JavaScript/JSX, React, Vite, Supabase, CSS, Recharts, Lucide React  
-**Deployment:** GitHub Pages; Vite base path `/Ironlog_gym_tracker/`
+# IronLog architecture
 
 ## 01. Application overview
 
-IronLog is a personal gym tracker with Supabase authentication, an exercise library with user-created exercises, active workout logging, draft saves, completed workout history, previous exercise performance, bodyweight logs, and progress views.
+React 18, JSX and Vite serve a static frontend at /Ironlog_gym_tracker/. GitHub Actions deploys main to Pages. src/main.jsx mounts App in StrictMode, loads styles.css and registers public/sw.js in production. The worker uses its registration scope, waits for existing tabs to close on update, caches the base page, manifest and install icons and tries the network first for same-base GET requests. This does not guarantee offline logging.
 
-The React frontend coordinates UI state and delegates database operations to services. Supabase stores account and training data. This document describes the implemented code, not a hypothetical folder layout.
+## 02. Source map
 
-## 02. Current source map
+- src/App.jsx coordinates account state, navigation, data loading, active sessions, saves and rotation retries. src/supabase.js supplies the shared client.
+- src/features/auth/useAuth.js subscribes to auth events and restores the session. AuthPage and ResetPasswordPage handle signed-out and recovery flows.
+- Dashboard, WorkoutsPage, HistoryPage, ProgressPage and SettingsPage are lazy-loaded from src/features/. Dashboard and Progress load the Recharts WeightChart separately.
+- src/components/AppShared.jsx exports Stat, Empty and WorkoutRow. WorkoutLogger.jsx and its CSS own exercise cards, set editing, previous sets, custom creation and save controls. ProgressPage hosts BodyWeightCheckIn. Dashboard shows the latest morning measurement.
 
-```text
-src/
-├── App.jsx                         # App shell, auth, state, handlers and navigation
-├── main.jsx                        # React entry point
-├── supabase.js                     # Supabase client and cloud configuration
-├── styles.css                      # Shared application styles
-├── components/
-│   ├── AppShared.jsx               # Stat, Empty, WorkoutRow, WeightChart
-│   ├── WorkoutLogger.jsx           # Exercise cards, set editor, local draft and save UI
-│   └── WorkoutLogger.css           # Workout logger styles
-├── features/
-│   ├── dashboard/Dashboard.jsx     # Overview, stats and bodyweight entry
-│   ├── workouts/WorkoutsPage.jsx   # Active workout, exercise library and creation UI
-│   ├── history/HistoryPage.jsx     # Completed sessions
-│   ├── progress/ProgressPage.jsx   # Bodyweight, volume and personal bests
-│   └── settings/SettingsPage.jsx   # Account information and sign-out
-├── services/
-│   ├── workoutService.js           # Workout history query and save-session RPC
-│   ├── bodyweightService.js        # Bodyweight query and insertion
-│   └── exerciseService.js          # Exercise library query and insertion
-└── utils/
-    ├── workoutCalculations.js      # Previous exercise performance
-    ├── workoutHistory.js           # Flatten nested Supabase workout records
-    └── formatters.js               # Shared numeric formatter
-```
+## 03. Services and utilities
 
-## 03. Module responsibilities
+Under src/services/, authService handles credentials and reset actions, exerciseService loads and creates exercises, bodyweightService reads and saves check-ins, and workoutService loads history and drafts and calls ironlog_save_session. App also rechecks a cloud draft directly before recovery. workoutPlanService manages plans and exercises. workoutRotationService manages rotation creation, reads and conditional advancement.
 
-### 03.01 Application coordinator — `src/App.jsx`
+Under src/utils/, workoutHistory flattens nested sets. workoutCalculations selects previous performance by exercise ID, sorts by workout date then completion or creation time and calculates volume and peak loads. PRs group by exercise ID and side. Missing IDs fall back to the logged card ID, then the individual row. Display the name snapshot from the winning set. exerciseWeights converts kg/lbs and formatters handles numeric display. workoutDates owns local start and recovery rules. trackingModes is isolated preparation for a proposed integration.
 
-- Subscribes to Supabase authentication changes and renders sign-in/sign-up when signed out.
-- Holds navigation, signed-in user, workouts, bodyweight logs, exercise list, active workout and UI state.
-- Loads completed workouts, bodyweight history and exercises through the three service modules.
-- Normalizes fetched workout history and calculates summary statistics and previous performance.
-- Validates and coordinates exercise creation, workout saving/completion, and bodyweight entry.
-- Passes data and callbacks to the five feature pages; retains the sidebar, top bar and mobile navigation.
+## 04. Data flows
 
-### 03.02 Feature pages — `src/features/`
+1. After sign-in, App fetches completed sessions, exercise library and body weight. Separate effects load drafts, plans and rotation.
+2. Manual and plan starts capture one instant as started_at and a local workout_date. Dashboard reopens active metadata. A plan supplies ordered exercise cards and target counts. Suggested sessions retain a local rotation association.
+3. Metadata and cards use ironlog-active-workout:<userId> and ironlog-workout-draft:<userId>. A valid stored day wins over a timestamp. When only a start timestamp survives, an explicit offset supplies the date and UTC uses the device zone. A matching owned cloud draft may supply a missing day without replacing local cards. Otherwise an empty date picker requires explicit confirmation. Cancel preserves entries. Valid dates remain locked. Cloud created_at can mean first save and is unsafe as a start fallback.
+4. Saving an exercise sends the full draft. Completing uses the same RPC with p_complete enabled. The existing RPC locks owned drafts, replaces their cards and sets in one transaction and records completed_at separately. The client refreshes history and attempts conditional rotation advancement for matching suggestions. A pending rotation can be retried separately.
+5. Cloud resume checks status and updated_at, confirms replacement of local data, rejects unsupported duration/distance entries and rebuilds ordered cards. Only a matching account and cloud ID can carry over local start and rotation metadata.
+6. History displays workout_date. Dashboard counts the last seven local calendar days on render. Volume uses normalized kilograms times reps. Body weight uses morning and bedtime check-ins by measurement date.
 
-- `dashboard/Dashboard.jsx`: overview metrics, recent workouts, records and bodyweight logging UI.
-- `workouts/WorkoutsPage.jsx`: starts and edits an active workout, hosts `WorkoutLogger`, filters the exercise library, and provides the restored **Add New Exercise** form. Exercise creation is handled by the `createExercise` callback from `App.jsx`.
-- `history/HistoryPage.jsx`: lists completed workouts and allows starting a workout.
-- `progress/ProgressPage.jsx`: displays bodyweight trend, workout volume and personal bests.
-- `settings/SettingsPage.jsx`: displays account settings and sign-out action.
+## 05. Repository schema
 
-### 03.03 Workout editor — `src/components/WorkoutLogger.jsx`
+The nine tables are exercises, workout_plans, workout_plan_exercises, workout_rotations, workout_rotation_steps, workouts, workout_exercises, workout_sets and bodyweight_logs. The repository defines RLS, ownership checks, historical exercise names, generated weight_kg and completed-session guards. No live schema comparison has been performed. See the [migration workflow](../supabase/migrations/README.md).
 
-- Manages exercise cards and editable set rows, including adding/removing rows.
-- Displays the latest completed performance for each exercise and copies previous sets into editable rows.
-- Validates and prepares exercise/set payloads for `onSaveExercise` (draft) and `onSaveWorkout` (completion).
-- Persists exercise cards to browser `localStorage` under `ironlog-workout-draft` (currently **not account-scoped**).
+## 06. Implementation status
 
-### 03.04 Shared components — `src/components/AppShared.jsx`
+Plans, rotation, account-scoped local recovery, cloud resume, history and lazy loading are implemented. See [QA](QA.md) for verification coverage. Unilateral calculations and conversion tests exist. The active logger saves all three tracking modes through v2. Readers select nested rows compatible with both schemas. History and previous sets display side readings, while incompatible copy and resume paths are blocked. The private worker, receipt checks and role grants are described in the migration guide.
 
-Exports `Stat`, `Empty`, `WorkoutRow` and `WeightChart`. `WeightChart` uses Recharts. Shared numeric formatting lives in `src/utils/formatters.js` (`fmt`).
+## 07. Limitations and planned work
 
-### 03.05 Services — `src/services/`
+SESSION_V2 in sessionV2.js gates the integrated editor and versioned transport. It is enabled for production. WorkoutLogger collects complete snapshots. App owns metadata, removal IDs and preferences. sessionRecovery.js validates local storage and reconciles acknowledgements with workoutService reads. The v1 RPC lacks a stable insert ID, exact start and rotation linkage. A local warning guards uncertain first inserts. See [tracking](UNILATERAL.md) and the [upgrade procedure](../supabase/verification/README.md#5-production-upgrade-procedure).
 
-| Service | Exports | Supabase operation |
-| --- | --- | --- |
-| `workoutService.js` | `fetchCompletedWorkouts`, `saveWorkoutSession` | Fetch completed workouts and nested exercises/sets; call `ironlog_save_session` RPC |
-| `bodyweightService.js` | `fetchBodyweightHistory`, `saveBodyweightEntry` | Read/insert `bodyweight_logs` |
-| `exerciseService.js` | `fetchExercises`, `createExerciseRecord` | Read/insert `exercises` |
+## 08. Maintenance
 
-Services perform database communication; validation, state changes and UI notifications remain in `App.jsx` and/or the workout editor.
-
-### 03.06 Pure utilities — `src/utils/`
-
-- `workoutHistory.js`: `normalizeWorkoutHistory(workouts)` flattens nested workout exercises and sets while preserving workout metadata.
-- `workoutCalculations.js`: `getPreviousPerformance(workouts)` identifies the most recent completed sets by **exercise ID**, not display name.
-- `formatters.js`: `fmt(number)` formats numeric values for display.
-
-## 04. Main data flows
-
-### 04.01 Initial signed-in data load
-
-```text
-Supabase Auth → App.jsx (user)
-    ↓
-Promise.all: fetchCompletedWorkouts + fetchBodyweightHistory + fetchExercises
-    ↓
-App.jsx: normalizeWorkoutHistory(workouts), setWorkouts, setWeights, setExerciseList
-    ↓
-Dashboard / WorkoutsPage / HistoryPage / ProgressPage
-```
-
-### 04.02 Previous performance and copying sets
-
-```text
-workoutService.fetchCompletedWorkouts()
-    ↓
-workoutHistory.normalizeWorkoutHistory()
-    ↓
-workoutCalculations.getPreviousPerformance()
-    ↓
-App.jsx → WorkoutsPage.jsx → WorkoutLogger.jsx
-    ↓
-Show previous sets / copy into today's editable rows
-```
-
-### 04.03 Save workout draft or complete workout
-
-```text
-WorkoutLogger.jsx: validate rows and build exercise payload
-    ↓
-WorkoutsPage.jsx: passes save callbacks
-    ↓
-App.jsx: saveSession(exercises, complete)
-    ↓
-workoutService.saveWorkoutSession() → Supabase ironlog_save_session RPC
-    ├── Draft: keep returned cloud_id in activeWorkout
-    └── Complete: refetch completed history, normalize, clear activeWorkout,
-                  navigate to History
-```
-
-### 04.04 Create a custom exercise
-
-```text
-WorkoutsPage.jsx: Add New Exercise form
-    ↓
-App.jsx: createExercise() (required name and duplicate checks)
-    ↓
-exerciseService.createExerciseRecord()
-    ↓
-Supabase exercises table
-    ↓
-App.jsx: update exerciseList → WorkoutsPage / WorkoutLogger
-```
-
-### 04.05 Bodyweight tracking
-
-```text
-Dashboard.jsx: bodyweight entry
-    ↓
-App.jsx: logWeight() (validates 20–400 kg)
-    ↓
-bodyweightService.saveBodyweightEntry() → Supabase bodyweight_logs
-    ↓
-App.jsx: update weights → Dashboard / ProgressPage charts
-```
-
-## 05. Supabase data referenced by frontend
-
-| Table / RPC | Role |
-| --- | --- |
-| `workouts` | Workout metadata, status and dates |
-| `workout_exercises` | Exercises associated with a workout |
-| `workout_sets` | Logged sets, weights, reps, duration and distance fields |
-| `exercises` | Shared and user-created exercise library |
-| `bodyweight_logs` | User bodyweight measurements |
-| `ironlog_save_session` | Draft and completed workout persistence |
-
-The canonical schema is `supabase/schema.sql`. This document does not assert specific database policies or constraints without inspecting that file. **No SQL or schema changes are part of this documentation update.**
-
-## 06. Completed refactoring milestones
-
-| Stage | Result | Status |
-| --- | --- | --- |
-| 01 | Extract previous-performance calculation | Complete |
-| 02 | Extract workout history normalization | Complete |
-| 03 | Extract workout queries and save RPC | Complete |
-| 04 | Extract bodyweight queries and insert | Complete |
-| 05 | Extract exercise queries and insert | Complete |
-| 06 | Extract dashboard, workouts, history, progress and settings pages | Complete |
-| 07 | Extract shared UI and formatting helpers | Complete |
-| 08 | Restore Add New Exercise form and callback wiring | Complete; user-tested |
-| 09 | Update architecture documentation | Complete with this revision |
-
-## 07. Known limitations and planned work
-
-- **Account isolation / draft recovery:** The logger uses a single local-storage key. Sign-out does not currently clear all active-workout/draft state. Design user-scoped local storage and cloud draft recovery together, including duplicate prevention.
-- **Code cleanup:** Review leftover unused `App.jsx` state and stale comments before removing anything; preserve current behavior.
-- **Performance:** Production Vite build previously warned about a JavaScript chunk larger than 500 kB. Profile and consider route-level lazy loading after verifying baseline performance.
-- **Tests:** Build and manual workflow tests have been performed by the user. Automated regression tests are not documented here.
-- **Future features:** Workout plans/templates and cycle suggestions are deferred.
-
-## 08. Maintenance rules
-
-- Follow `docs/CODING_STANDARDS.md` for numbered sections, JSDoc, dependency references and surgical edits.
-- Update this document whenever module ownership or data flow changes.
-- Preserve workout payloads, Supabase behavior and UI functionality during refactors.
-- Do not run SQL or change `supabase/schema.sql` without explicit approval.
+Follow [coding standards](CODING_STANDARDS.md). Update this map and affected QA cases when ownership or payload shapes change. Never run the master schema as an upgrade.

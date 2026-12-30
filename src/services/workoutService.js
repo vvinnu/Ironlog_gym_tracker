@@ -29,6 +29,8 @@
  */
 
 import { supabase } from "../supabase";
+import { SESSION_V2 } from "../utils/sessionV2.js";
+import { originalDate } from "../utils/workoutDates.js";
 
 // ============================================================
 // 01. COMPLETED WORKOUT HISTORY
@@ -59,26 +61,7 @@ import { supabase } from "../supabase";
 export async function fetchCompletedWorkouts() {
   return supabase
     .from("workouts")
-    .select(`
-      *,
-      workout_exercises (
-        id,
-        exercise_id,
-        exercise_name,
-        position,
-        weight_unit,
-        workout_sets (
-          id,
-          set_number,
-          weight_kg,
-          weight,
-          weight_unit,
-          reps,
-          duration_seconds,
-          distance_km
-        )
-      )
-    `)
+    .select("*, workout_exercises(*, workout_sets(*))")
     .eq("status", "completed")
     .order("workout_date", { ascending: false });
 }
@@ -96,28 +79,7 @@ export async function fetchCompletedWorkouts() {
 export async function fetchDraftWorkouts() {
   return supabase
     .from("workouts")
-    .select(`
-      id,
-      name,
-      workout_date,
-      notes,
-      updated_at,
-      workout_exercises (
-        exercise_id,
-        exercise_name,
-        position,
-        weight_unit,
-        workout_sets (
-          set_number,
-          weight_kg,
-          weight,
-          weight_unit,
-          reps,
-          duration_seconds,
-          distance_km
-        )
-      )
-    `)
+    .select("*, workout_exercises(*, workout_sets(*))")
     .eq("status", "draft")
     .order("updated_at", { ascending: false });
 }
@@ -155,12 +117,44 @@ export async function saveWorkoutSession(
   exercises,
   complete = false
 ) {
-  return supabase.rpc("ironlog_save_session", {
+  const date = originalDate(workout);
+  if (!date) {
+    throw new Error("Workout start date is unknown. Confirm the original date before saving.");
+  }
+  if (workout.last_request_id || workout.save_version === 2 ||
+      exercises.some(card => card.tracking_mode && card.tracking_mode !== "standard")) {
+    throw new Error("This workout requires the updated editor. Your draft is retained.");
+  }
+  const result = await supabase.rpc("ironlog_save_session", {
     p_workout_id: workout.cloud_id || null,
     p_name: workout.name.trim(),
-    p_workout_date: workout.workout_date,
+    p_workout_date: date,
     p_notes: workout.notes || "",
     p_exercises: exercises,
     p_complete: complete,
   });
+  if (!result.error && (typeof result.data !== "string" ||
+      !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(result.data) ||
+      (workout.cloud_id && result.data !== workout.cloud_id))) {
+    throw new Error("Save outcome unknown. Keep your draft and check cloud history before retrying.");
+  }
+  return result;
+}
+
+// 03. Gated editor reads and transport
+/** Fetch owned defaults separately from previous performance. */
+export function fetchTrackingPreferences(userId) {
+  return supabase.from("exercise_tracking_preferences")
+    .select("exercise_id,weight_unit,tracking_mode").eq("user_id", userId);
+}
+
+/** Fetch the complete graph so acknowledged inserts can be edited by ID. */
+export function readSession(id) {
+  return supabase.from("workouts").select("*, workout_exercises(*, workout_sets(*))")
+    .eq("id", id).maybeSingle();
+}
+
+export function sendSession(request) {
+  if (!SESSION_V2) throw new Error("Versioned saves are disabled.");
+  return supabase.rpc("ironlog_save_session_v2", request);
 }

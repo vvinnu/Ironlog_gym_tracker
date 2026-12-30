@@ -17,6 +17,7 @@ import {
   Repeat2,
   BookOpen,
 } from "lucide-react";
+import { confirmMissingDate } from "../../utils/workoutDates";
 import WorkoutLogger from "../../components/WorkoutLogger";
 import WorkoutPlans from "./WorkoutPlans";
 import WorkoutRotation from "./WorkoutRotation";
@@ -24,6 +25,27 @@ import { Empty } from "../../components/AppShared";
 
 // ============================================================
 // 01. PAGE RENDERING
+
+/** Only mounted for undated drafts. Cancel leaves workout state untouched. */
+function RecoverDate({ workout, setActiveWorkout }) {
+  const [day, setDay] = useState("");
+  const valid = confirmMissingDate(workout, day) !== workout;
+  return (
+    <>
+      <label htmlFor="workout-start">Original date missing</label>
+      <input id="workout-start" type="date" value={day}
+        onChange={event => setDay(event.target.value)} />
+      <small>Select the day you started. Once confirmed, the date is locked.</small>
+      {day && !valid && <p role="alert">Choose a valid date up to today.</p>}
+      <button type="button" className="primary" disabled={!valid}
+        onClick={() => setActiveWorkout(current =>
+          current?.id === workout.id ? confirmMissingDate(current, day) : current
+        )}>Confirm date</button>
+      <button type="button" className="workout-secondary-btn"
+        onClick={() => setDay("")}>Cancel</button>
+    </>
+  );
+}
 // ============================================================
 /**
  * 01.01 - RENDER WORKOUTSPAGE
@@ -62,6 +84,7 @@ export default function WorkoutsPage({
   setActiveWorkout,
   exerciseList,
   previousPerformance,
+  preferences,
   saveSession,
   muscleFilter,
   setMuscleFilter,
@@ -91,7 +114,7 @@ export default function WorkoutsPage({
     if (activeWorkout?.id) {
       setWorkoutView("session");
     }
-  }, [activeWorkout?.id]);
+  }, [activeWorkout?.id, activeWorkout?.editor_id]);
 
   // 03.03 - Navigation definitions.
   const workspaceTabs = [
@@ -528,22 +551,26 @@ onClick={() => {
       </div>
 
       <div className="field">
-        <label>Date</label>
-        <input
-          type="date"
-          value={activeWorkout.workout_date}
-          onChange={e =>
-            setActiveWorkout(w => ({
-              ...w,
-              workout_date: e.target.value,
-            }))
-          }
-        />
+        {activeWorkout.workout_date ? (
+          <>
+            <label htmlFor="workout-start">Workout date</label>
+            <input id="workout-start" readOnly value={activeWorkout.workout_date} />
+          </>
+        ) : (
+          <RecoverDate key={activeWorkout.id} workout={activeWorkout} setActiveWorkout={setActiveWorkout} />
+        )}
       </div>
     </div>
 
 <WorkoutLogger
-  key={`${userId}:${activeWorkout.id}`}
+  preferences={preferences}
+  workout={activeWorkout}
+  onRemove={(card, rows) => setActiveWorkout(current => ({
+    ...current,
+    removed_card_ids: [...new Set([...(current.removed_card_ids || []), card?.cloud_id].filter(Boolean))],
+    removed_set_ids: [...new Set([...(current.removed_set_ids || []), ...rows.map(r => r.cloud_id)].filter(Boolean))],
+  }))}
+  key={`${userId}:${activeWorkout.editor_id || activeWorkout.id}`}
   userId={userId}
   exercises={exerciseList}
   onCreateExercise={onCreateWorkoutExercise}

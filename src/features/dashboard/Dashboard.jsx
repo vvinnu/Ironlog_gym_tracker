@@ -46,7 +46,7 @@ export default function Dashboard({
         <div className="stats-grid">
           <Stat icon={Dumbbell} label="Workouts this week" value={weekCount} suffix="/ 5" trend="Consistency is key"/>
           <Stat icon={Activity} label="Total volume logged" value={fmt(totalVolume)} suffix="kg" trend="Weight × reps"/>
-          <Stat icon={Trophy} label="Exercise records" value={Object.keys(prs).length} trend="Exercises tracked"/>
+          <Stat icon={Trophy} label="Exercise records" value={prs.length} trend="Exercises tracked"/>
       <Stat
   icon={Weight}
   label="Latest morning weight"
@@ -86,7 +86,7 @@ export default function Dashboard({
 </div>
         </div>
         <div className="panel"><div className="panel-head"><div><div className="eyebrow">STRENGTH SNAPSHOT</div><h2>Top exercise weights</h2></div></div>
-          {Object.keys(prs).length?<div className="record-grid">{Object.entries(prs).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([n,v])=><div className="record" key={n}><span>{n}</span><b>{fmt(v)} <small>kg</small></b></div>)}</div>:<Empty title="No records yet" text="Your best working weights will show here once you log sets."/>}
+          {prs.length?<div className="record-grid">{[...prs].sort((a,b)=>b.kg-a.kg).slice(0,6).map(({key,name,kg})=><div className="record" key={key}><span>{name}</span><b>{fmt(kg)} <small>kg</small></b></div>)}</div>:<Empty title="No records yet" text="Your best working weights will show here once you log sets."/>}
         </div>
       </section>
   );

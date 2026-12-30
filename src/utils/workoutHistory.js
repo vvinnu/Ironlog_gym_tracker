@@ -55,8 +55,10 @@ export function normalizeWorkoutHistory(workouts) {
       exercise =>
         (exercise.workout_sets || []).map(set => ({
           ...set,
-          exercise_id: exercise.exercise_id,
-          exercise_name: exercise.exercise_name,
+          tracking_mode: exercise.tracking_mode || set.tracking_mode || "standard",
+          workout_exercise_id: exercise.id ?? set.workout_exercise_id,
+          exercise_id: exercise.exercise_id ?? set.exercise_id,
+          exercise_name: exercise.exercise_name ?? set.exercise_name,
         }))
     ),
   }));

@@ -5,7 +5,12 @@ import AuthPage from "./features/auth/AuthPage";
 import ResetPasswordPage from "./features/auth/ResetPasswordPage";
 import { signOutAccount } from "./services/authService";
 import { DEFAULT_EXERCISE_UNIT, convertWeight } from "./utils/exerciseWeights";
-import { getPreviousPerformance } from "./utils/workoutCalculations";
+import { SESSION_V2, pendingKey } from "./utils/sessionV2.js";
+import { restoreTrackingCard } from "./utils/trackingModes.js";
+import { persistVersioned } from "./services/sessionRecovery.js";
+import { fetchTrackingPreferences } from "./services/workoutService.js";
+import { startWorkout, originalDate, recentWorkoutCount, usesLegacyRotation, recoverCloudWorkout, recoverMissingDate } from "./utils/workoutDates";
+import { getPreviousPerformance, workoutVolume, personalRecords } from "./utils/workoutCalculations";
 import { normalizeWorkoutHistory } from "./utils/workoutHistory";
 import { fetchBodyweightHistory, saveBodyweightEntry } from "./services/bodyweightService";
 import { fetchCompletedWorkouts,fetchDraftWorkouts, saveWorkoutSession } from "./services/workoutService";
@@ -27,17 +32,6 @@ const WorkoutsPage = lazy(() => import("./features/workouts/WorkoutsPage"));
 const HistoryPage = lazy(() => import("./features/history/HistoryPage"));
 const ProgressPage = lazy(() => import("./features/progress/ProgressPage"));
 const SettingsPage = lazy(() => import("./features/settings/SettingsPage"));
-const dateKey = d => new Date(d).toISOString().slice(0,10);
-const today = dateKey(new Date());
-// 01.01 - Create a workout associated with its account.
-const emptyWorkout = (userId) => ({
-  id: crypto.randomUUID(),
-  owner_user_id: userId,
-  workout_date: today,
-  name: "Workout",
-  notes: "",
-  sets: [],
-});
 export default function App(){
   const [tab,setTab] = useState("Overview");
   // 02.14 - Keep authentication state in the dedicated hook.
@@ -77,6 +71,23 @@ export default function App(){
   const [showExerciseForm,setShowExerciseForm] = useState(false);
   const [activeWorkout,setActiveWorkout] = useState(null);
   // 02.04 - Unfinished sessions available in Supabase.
+const [preferences, setPreferences] = useState(null);
+const [versionBusy, setVersionBusy] = useState(false);
+const [pending, setPending] = useState(false);
+const [refreshVersion, setRefreshVersion] = useState(0);
+
+useEffect(() => {
+  if (!SESSION_V2 || !user?.id) return;
+  let alive = true;
+  fetchTrackingPreferences(user.id).then(({data, error}) => {
+    if (!alive) return;
+    if (error) setNotice("Preferences unavailable. Check tracking mode and unit before saving.");
+    setPreferences({owner:user.id, values:Object.fromEntries((data || []).map(p => [p.exercise_id,p]))});
+  });
+  return () => { alive = false; };
+}, [user?.id, refreshVersion]);
+
+const defaults = preferences?.owner === user?.id ? preferences?.values : null;
 const [cloudDrafts, setCloudDrafts] = useState([]);
 const [cloudDraftsLoading, setCloudDraftsLoading] = useState(false);
   // ============================================================
@@ -90,6 +101,8 @@ const restoredDraftUser = useRef(null);
 useEffect(() => {
   if (!user?.id) {
     restoredDraftUser.current = null;
+    setPreferences(null);
+    setPending(false);
     setActiveWorkout(null);
     return;
   }
@@ -100,20 +113,31 @@ useEffect(() => {
   try {
     const saved = localStorage.getItem(key);
 
-    if (saved) {
+    if (!saved) {
+      // Legacy cards alone have no reliable start date. Keep them available
+      // for inspection without assigning the next workout's date.
+      const cards = JSON.parse(localStorage.getItem(`ironlog-workout-draft:${user.id}`) || "[]");
+      if (Array.isArray(cards) && cards.length) {
+        restored = {
+          id: crypto.randomUUID(), owner_user_id: user.id,
+          name: "Recovered workout", workout_date: "", notes: "", sets: [],
+        };
+      }
+    } else {
       const parsed = JSON.parse(saved);
 
       if (
         parsed &&
         typeof parsed === "object" &&
         typeof parsed.name === "string" &&
-        typeof parsed.workout_date === "string" &&
         (!parsed.owner_user_id ||
           parsed.owner_user_id === user.id)
       ) {
         // 02.02.01 - Upgrade older account-specific drafts.
         restored = {
           ...parsed,
+          id: parsed.id || parsed.cloud_id || crypto.randomUUID(),
+          workout_date: originalDate(parsed),
           owner_user_id: user.id,
         };
       }
@@ -124,6 +148,12 @@ useEffect(() => {
 
   restoredDraftUser.current = user.id;
   setActiveWorkout(restored);
+  try {
+    setPending(!!restored && !!localStorage.getItem(pendingKey(user.id, restored.cloud_id || restored.id)));
+  } catch {
+    setPending(SESSION_V2);
+    setNotice("Local storage is unavailable. Check browser storage before saving.");
+  }
 }, [user?.id]);
 
 // 02.03 - Persist metadata only for the correct account.
@@ -172,7 +202,7 @@ useEffect(() => {
     const parsed = JSON.parse(saved);
 
     if (
-      parsed?.userId === user.id &&
+      usesLegacyRotation(parsed) && parsed?.userId === user.id &&
       typeof parsed.rotationId === "string" &&
       typeof parsed.stepId === "string" &&
       Number.isInteger(parsed.position)
@@ -192,7 +222,7 @@ useEffect(() => {
 
 /**
  * 02.05 - Discover unfinished workouts saved to Supabase.
- * This does not modify or overwrite the local workout.
+ * Restore a missing date only from a matching owned draft.
  */
 useEffect(() => {
   if (!user?.id || !supabase) {
@@ -218,6 +248,7 @@ useEffect(() => {
       }
 
       setCloudDrafts(data || []);
+      setActiveWorkout(draft => recoverMissingDate(draft, data || [], user.id));
     } catch (error) {
       if (!cancelled) {
         setNotice(`Unable to load cloud drafts: ${error.message}`);
@@ -317,6 +348,12 @@ if (e.error) {
 async function resumeCloudDraft(draft) {
   if (!user?.id || !draft?.id || !supabase) return;
 
+  if (!SESSION_V2 && (draft.last_request_id || draft.workout_exercises?.some(card =>
+    card.tracking_mode && card.tracking_mode !== "standard"))) {
+    setNotice("This cloud draft requires the updated editor. Your local workout is unchanged.");
+    return;
+  }
+
   // 02.06.00 - Verify the cloud draft is still current.
   try {
     const { data: latestDraft, error } = await supabase
@@ -388,7 +425,7 @@ async function resumeCloudDraft(draft) {
       )
     );
 
-  if (hasUnsupportedSets) {
+  if (!SESSION_V2 && hasUnsupportedSets) {
     setNotice(
       "This cloud workout contains duration or distance data " +
       "that the current logger cannot safely restore."
@@ -399,7 +436,7 @@ async function resumeCloudDraft(draft) {
   // 02.06.03 - Convert cloud exercises into logger cards.
   const recoveredCards = [...(draft.workout_exercises || [])]
     .sort((a, b) => a.position - b.position)
-    .map(exercise => ({
+    .map(exercise => SESSION_V2 ? {...restoreTrackingCard(exercise), saved:true} : ({
       id: crypto.randomUUID(),
       exercise_id: exercise.exercise_id,
       name: exercise.exercise_name,
@@ -421,15 +458,7 @@ async function resumeCloudDraft(draft) {
     }));
 
   // 02.06.03 - Preserve the cloud ID for subsequent saves.
-  const recoveredWorkout = {
-    id: crypto.randomUUID(),
-    owner_user_id: user.id,
-    cloud_id: draft.id,
-    name: draft.name,
-    workout_date: draft.workout_date,
-    notes: draft.notes || "",
-    sets: [],
-  };
+  const recoveredWorkout = recoverCloudWorkout(draft, activeWorkout, user.id);
 
   // 02.06.04 - Persist recovery with rollback on storage failure.
   let previousCards;
@@ -474,11 +503,10 @@ async function resumeCloudDraft(draft) {
   setNotice(`Cloud workout "${draft.name}" restored.`);
 }
 
-  const allSets = workouts.flatMap(w=>(w.sets||[]).map(s=>({...s,workout_date:w.workout_date})));
-  const totalVolume = allSets.reduce((a,s)=>a+(Number(s.weight_kg)||0)*(Number(s.reps)||0),0);
-  const prs = useMemo(()=>{
-    const map={}; allSets.forEach(s=>{const n=s.exercise_name; map[n]=Math.max(map[n]||0,Number(s.weight_kg)||0)}); return map;
-  },[workouts]);
+  const { totalVolume, prs } = useMemo(() => {
+    const sets = workouts.flatMap(workout => workout.sets || []);
+    return { totalVolume: workoutVolume(sets), prs: personalRecords(sets) };
+  }, [workouts]);
   // 02.14 - Prefer the latest morning measurement for
   // the Dashboard's body-weight summary.
   const latestMorningWeight = [...weights]
@@ -489,7 +517,8 @@ async function resumeCloudDraft(draft) {
 
   const latestWeight = latestMorningWeight
     ? Number(latestMorningWeight.weight_kg)
-    : null;  const weekCount = workouts.filter(w=>(Date.now()-new Date(w.workout_date+"T12:00:00").getTime())<7*86400000).length;
+    : null;
+  const weekCount = recentWorkoutCount(workouts);
 
 /**
  * Previous completed performance for each exercise.
@@ -980,7 +1009,8 @@ async function signOut() {
         id: crypto.randomUUID(),
         exercise_id: exercise.id,
         name: exercise.name,
-        weight_unit: previousPerformance[exercise.id]?.weight_unit || DEFAULT_EXERCISE_UNIT,
+        tracking_mode: SESSION_V2 ? defaults?.[exercise.id]?.tracking_mode || previousPerformance[exercise.id]?.tracking_mode || "standard" : "standard",
+        weight_unit: defaults?.[exercise.id]?.weight_unit || previousPerformance[exercise.id]?.weight_unit || DEFAULT_EXERCISE_UNIT,
         target_sets: setCount,
         target_reps: targetReps,
         rows: Array.from({ length: setCount }, () => ({
@@ -995,14 +1025,16 @@ async function signOut() {
     );
 
     // 03.07.06 - Create independent workout metadata.
-    // The existing save-session RPC does not accept plan_id.
+    // V2 transmits the plan snapshot. Legacy saves keep it locally.
     const newWorkout = {
-      ...emptyWorkout(user.id),
+      ...startWorkout(user.id),
+      source_plan_id: plan.id,
+      rotation_revision: rotationStepId ? workoutRotation?.rotation_revision : null,
       name: plan.name,
       notes: plan.notes || "",
 
       // 03.07.09 - Local rotation association.
-      // These fields are metadata, not RPC arguments.
+      // Capture the original suggestion generation before any later refresh.
       rotation_id: rotationStepId ? workoutRotation?.id : null,
       rotation_step_id: rotationStepId,
       rotation_position: rotationStepId
@@ -1168,7 +1200,7 @@ setNotice("Exercise created.");
    * @returns {Promise<void>}
    */
   async function applyCompletedRotation(target) {
-    if (!user?.id || target.userId !== user.id) {
+    if (!usesLegacyRotation(target) || !user?.id || target.userId !== user.id) {
       throw new Error("The signed-in account has changed.");
     }
 
@@ -1188,6 +1220,7 @@ setNotice("Exercise created.");
     if (
       latest.data?.id !== target.rotationId ||
       latest.data.next_position !== target.position ||
+      (target.generation != null && target.generation !== latest.data.rotation_revision) ||
       currentStep?.id !== target.stepId
     ) {
       throw new Error(
@@ -1253,26 +1286,89 @@ setNotice("Exercise created.");
     }
   }
 
+  // 03.01 - Remounting the logger must not start a second concurrent save.
+  const savingSession = useRef(false);
+  // 03.12 - Versioned saves never enter the legacy rotation queue.
+  async function saveVersion(cards, complete, retry = false) {
+    if (activeWorkout?.owner_user_id !== user.id || savingSession.current) throw new Error("Workout unavailable.");
+    if (!retry && (localStorage.getItem("ironlog-workout-draft:" + user.id) !== JSON.stringify(cards) ||
+        localStorage.getItem("ironlog-active-workout:" + user.id) !== JSON.stringify(activeWorkout))) {
+      throw new Error("Your local changes are not stored. Check storage space and other tabs before saving.");
+    }
+    savingSession.current = true;
+    setVersionBusy(true);
+    const currentAccount = () => restoredDraftUser.current === user.id;
+    try {
+      const {merged, ack} = await persistVersioned(activeWorkout, cards, complete, retry, currentAccount);
+      if (!currentAccount()) return;
+      setPending(false);
+      setPreferences(null);
+      setRefreshVersion(n => n + 1);
+      setActiveWorkout(merged?.workout || null);
+      if (!merged) {
+        setTab("History");
+        setNotice(ack.rotation_result === "changed" ? "Saved. Rotation changed and was not advanced." :
+          ack.rotation_result === "advanced" ? "Saved and rotation advanced." : "Workout saved.");
+      } else {
+        setNotice("Draft saved.");
+      }
+      const [drafts, history, rotation] = await Promise.all([
+        fetchDraftWorkouts(), merged ? null : fetchCompletedWorkouts(),
+        ack.rotation_result ? fetchActiveRotation() : null,
+      ]);
+      if (currentAccount()) {
+        if (drafts.data) setCloudDrafts(drafts.data);
+        if (history?.data) setWorkouts(normalizeWorkoutHistory(history.data));
+        if (rotation && !rotation.error) setWorkoutRotation(rotation.data);
+        if (drafts.error || history?.error || rotation?.error) setNotice("Saved. Refresh to reload cloud data.");
+      }
+    } catch (error) {
+      if (currentAccount()) {
+        const stored = JSON.parse(localStorage.getItem("ironlog-active-workout:" + user.id) || "null");
+        if (stored?.id === activeWorkout.id && stored.owner_user_id === user.id) setActiveWorkout({...stored, editor_id:crypto.randomUUID()});
+        setPending(!!localStorage.getItem(pendingKey(user.id, activeWorkout.cloud_id || activeWorkout.id)));
+        setNotice(error.message);
+      }
+    } finally {
+      savingSession.current = false;
+      setVersionBusy(false);
+    }
+  }
+
   async function saveSession(exercises, complete = false) {
-    if (!supabase || !user || !activeWorkout) {
+    if (SESSION_V2) return saveVersion(exercises, complete);
+    if (savingSession.current) throw new Error("A workout save is already in progress.");
+    savingSession.current = true;
+    try {
+      return await persistSession(exercises, complete);
+    } finally {
+      savingSession.current = false;
+    }
+  }
+
+  async function persistSession(exercises, complete) {
+    if (!supabase || !user || activeWorkout?.owner_user_id !== user.id) {
       throw new Error("Sign in and start a workout first.");
     }
 
-// 03.01 - Save the workout through the dedicated service.
-// See: src/services/workoutService.js
-const { data, error } = await saveWorkoutSession(
-  activeWorkout,
-  exercises,
-  complete
-);
-
-    if (error) {
-      throw new Error(error.message);
+    // v1 has no idempotency token. Require review before repeating an uncertain insert.
+    if (!originalDate(activeWorkout)) throw new Error("Confirm the original workout date before saving.");
+    const key = "ironlog-unconfirmed-v1:" + user.id + ":" + activeWorkout.id;
+    const inserting = !activeWorkout.cloud_id;
+    if (inserting) {
+      if (localStorage.getItem(key) && !window.confirm(
+        "A previous save may have succeeded. Check cloud drafts and history first. Create another workout anyway?"
+      )) throw new Error("Local workout retained.");
+      localStorage.setItem(key, "pending");
     }
+    const { data, error } = await saveWorkoutSession(activeWorkout, exercises, complete);
+    if (restoredDraftUser.current !== user.id) throw new Error("Account changed during save.");
+    if (error) throw new Error(error.message);
+    if (inserting) localStorage.removeItem(key);
 
     if (!complete) {
       setActiveWorkout(previous =>
-        previous
+        previous?.id === activeWorkout.id && previous.owner_user_id === user.id
           ? { ...previous, cloud_id: data }
           : previous
       );
@@ -1311,12 +1407,14 @@ setWorkouts(normalizeWorkoutHistory(completed));
 // 03.11 - Advance the matching rotation after completion.
 // Save retry information before attempting the update.
 // Never repeat the completed workout save.
-if (activeWorkout.rotation_id && activeWorkout.rotation_step_id) {
+if (usesLegacyRotation(activeWorkout) && activeWorkout.rotation_id && activeWorkout.rotation_step_id) {
   const rotationTarget = {
     userId: user.id,
+    save_version: 1,
     rotationId: activeWorkout.rotation_id,
     stepId: activeWorkout.rotation_step_id,
     position: activeWorkout.rotation_position,
+    generation: activeWorkout.rotation_revision,
   };
 
   // 03.11.01 - Preserve recovery information.
@@ -1464,7 +1562,9 @@ setTab("History");
   if (!user) return <AuthPage />;
 
   // 04.01 - Create workouts for the currently signed-in account.
-  const createEmptyWorkout = () => emptyWorkout(user.id);
+  const createEmptyWorkout = () => activeWorkout?.owner_user_id === user.id
+    ? activeWorkout
+    : startWorkout(user.id);
 
   const nav=[["Overview",Home],["Workouts",Dumbbell],["History",CalendarDays],["Progress",TrendingUp],["Settings",Settings]];
   return <div className="app-shell">
@@ -1514,6 +1614,28 @@ setTab("History");
         </div>
       )}
 
+{pending && activeWorkout?.owner_user_id === user.id && (
+  <div className="rotation-retry-panel" role="alert">
+    A workout save needs confirmation. Your local entries are retained.
+    {SESSION_V2 && <>
+      <button disabled={versionBusy} onClick={() => saveVersion(
+        JSON.parse(localStorage.getItem("ironlog-workout-draft:" + user.id)), false, true
+      )}>Retry pending save</button>
+      <button disabled={versionBusy} onClick={() => {
+        if (!window.confirm("Stop retrying? The server may have saved this workout. Check cloud drafts and history before editing. Local entries will stay.")) return;
+        const key = pendingKey(user.id, activeWorkout.cloud_id || activeWorkout.id);
+        const body = localStorage.getItem(key);
+        if (!body) return;
+        localStorage.setItem(key + ":conflict:" + JSON.parse(body).p_context.request_id, body);
+        localStorage.removeItem(key);
+        setPending(false);
+      }}>Keep local entries and review cloud</button>
+    </>}
+  </div>
+)}
+{versionBusy && <p role="status">Checking workout save...</p>}
+{!versionBusy && (!pending || tab !== "Workouts") &&
+  (!SESSION_V2 || defaults || tab !== "Workouts") &&
 <Suspense fallback={<div className="content">Loading page...</div>}>
   {tab==="Overview" && <Dashboard
         workouts={workouts} weights={weights} weekCount={weekCount}
@@ -1546,6 +1668,7 @@ setTab("History");
     activeWorkout={activeWorkout}
     setActiveWorkout={setActiveWorkout}
     exerciseList={exerciseList}
+    preferences={defaults}
     previousPerformance={previousPerformance}
     saveSession={saveSession}
     muscleFilter={muscleFilter}
@@ -1577,7 +1700,8 @@ setTab("History");
         logWeight={logWeight}
         weightSaving={weightSaving}
       />}{tab==="Settings" && <SettingsPage user={user} signOut={signOut} />}
-</Suspense>
+</Suspense>}
+{SESSION_V2 && !defaults && tab === "Workouts" && <p role="status">Loading tracking preferences...</p>}
       <footer>IRONLOG <span>•</span> BUILT FOR YOUR NEXT REP</footer>
     </main>
     <nav className="mobile-nav">{nav.slice(0,4).map(([n,I])=><button key={n} className={tab===n?"active":""} onClick={()=>setTab(n)}><I size={19}/><small>{n}</small></button>)}</nav>

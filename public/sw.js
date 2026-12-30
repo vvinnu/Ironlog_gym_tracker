@@ -1,17 +1,19 @@
 
-const CACHE = "ironlog-v2";
-const BASE = "/Ironlog_gym_tracker/";
+const CACHE = "ironlog-v3";
+const BASE = self.registration.scope;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE).then((cache) =>
       cache.addAll([
         BASE,
-        BASE + "manifest.webmanifest"
+        BASE + "manifest.webmanifest",
+        BASE + "icon-192.png",
+        BASE + "icon-512.png"
       ])
     )
   );
-  self.skipWaiting();
+  // Let open sessions continue on their current worker until the tabs close.
 });
 
 self.addEventListener("activate", (event) => {
@@ -20,7 +22,7 @@ self.addEventListener("activate", (event) => {
       caches.keys().then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== CACHE && key.startsWith("ironlog-"))
+            .filter((key) => ["ironlog-v1", "ironlog-v2"].includes(key))
             .map((key) => caches.delete(key))
         )
       ),
@@ -31,7 +33,7 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
-  if (!event.request.url.startsWith(self.location.origin + BASE)) return;
+  if (!event.request.url.startsWith(BASE)) return;
 
   event.respondWith(
     fetch(event.request).catch(() => caches.match(event.request))

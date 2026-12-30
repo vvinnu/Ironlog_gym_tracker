@@ -1,78 +1,28 @@
 # IronLog — Personal Gym Tracker
 
-A dark, mobile-first workout tracker built with React, Vite and Supabase. It is designed to be installed on an iPhone Home Screen as a PWA.
+IronLog is a mobile-first React and Vite app for Supabase accounts. Log exercises in kg or lbs, resume local or cloud drafts, follow plans and rotations, and review workout history, previous sets, personal records, training volume and body weight trends.
 
-## Included in this first build
+## Local development
 
-- Email/password sign-up and sign-in through Supabase Auth
-- Cloud-backed workout sessions and set-by-set logging
-- Exercise library grouped by muscle
-- Body-weight check-ins
-- Dashboard, recent sessions, volume totals and best logged weights
-- Progress charts and workout history
-- Responsive iPhone layout and PWA manifest/service worker
+Use Node 22.15+ on the 22.x line or a current Node LTS with module hooks. Use the lockfile with `npm ci` when dependency installation is approved. Copy [.env.example](.env.example) to a private local .env and configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY for a development project. Use only a browser-safe publishable or anon key. Never put privileged keys in Vite variables.
 
-## 1. Create the free cloud database
+- `npm run dev` serves the app on all interfaces. Use a trusted network and open the printed URL under /Ironlog_gym_tracker/.
+- `npm test` runs isolated Node tests without a Supabase connection.
+- `npm run build` produces dist/. Use `npm run preview` to check the production assets.
 
-1. Create a project at https://supabase.com/dashboard.
-2. Open **SQL Editor** in your new project.
-3. Open `supabase/schema.sql` from this project, paste it into the SQL Editor and run it.
-4. In Supabase, open **Project Settings → API** (or **Data API**) and copy the Project URL and `anon` / publishable key.
-5. In Supabase **Authentication → URL Configuration**, set your Site URL to the eventual deployed app URL. Add the local development URL `http://localhost:5173` to Redirect URLs while testing.
+Configure Supabase Auth redirect URLs for the actual development and deployed base paths, including password recovery. Keep test accounts and data separate from production.
 
-The schema enables Row Level Security and restricts each user's records to their own account. Never put a Supabase `service_role` key in this frontend app.
+## Database safety
 
-## 2. Run locally
+**Never execute supabase/schema.sql against an existing database.** It describes a fresh installation and drops application tables and data. Never reset a database. For an empty project, review the definitions and separate exercise seed with the owner first. All SQL requires explicit approval. Follow the [incremental migration workflow](supabase/migrations/README.md) and [verification checklist](supabase/verification/README.md) for upgrades.
 
-Install Node.js (LTS), then in this folder:
+## Deployment and mobile use
 
-```bash
-npm install
-cp .env.example .env
-```
+The GitHub Actions workflow builds and deploys to GitHub Pages on pushes to main. Commit, push and deployment each require explicit approval. The production build registers a service worker. Verify launch, updates and recovery on the target device before relying on Home Screen use. Offline operation is limited.
 
-Edit `.env` and fill in:
+## Project references
 
-```env
-VITE_SUPABASE_URL=https://YOUR-PROJECT.supabase.co
-VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_OR_PUBLISHABLE_KEY
-```
-
-Then run:
-
-```bash
-npm run dev
-```
-
-Open the local URL shown by Vite. Create your account in the app. If email confirmation is enabled, confirm the email before signing in.
-
-## 3. Deploy free
-
-A straightforward option is Vercel or Netlify:
-
-1. Push this folder to a private GitHub repository.
-2. Import that repository into Vercel or Netlify.
-3. Set the build command to `npm run build` and output directory to `dist`.
-4. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as deployment environment variables.
-5. Deploy, then add the deployed URL to Supabase Authentication → URL Configuration (Site URL and Redirect URLs).
-
-The app is a static frontend, so it can use free static hosting. Supabase free-tier limits and inactivity/pause rules may change; check the current Supabase plan before relying on it long-term.
-
-## 4. Install on iPhone
-
-1. Open the deployed HTTPS URL in Safari.
-2. Tap **Share** → **Add to Home Screen**.
-3. Enable **Open as Web App** if iOS offers the option.
-4. Tap **Add**. IronLog will appear on your Home Screen.
-
-## Data model
-
-- `workouts`: one row per training session
-- `workout_sets`: one row per exercise set, linked to a workout
-- `bodyweight_logs`: dated body-weight entries
-
-All data tables have Row Level Security policies keyed to the signed-in user.
-
-## Current scope / next improvements
-
-This is the working first version of the complete core tracker. A sensible next pass is to add editable/deletable workout history, exercise-specific PR and estimated 1RM charts, workout templates/splits, rest timer, measurement logs, and richer muscle-group volume analytics.
+- [Architecture](docs/ARCHITECTURE.md) and [coding standards](docs/CODING_STANDARDS.md)
+- [QA cases and results](docs/QA.md), [backlog](docs/BACKLOG.md) and [changelog](CHANGELOG.md)
+- [Standard and unilateral tracking](docs/UNILATERAL.md) use versioned saves.
+- [Production upgrade procedure](supabase/verification/README.md#5-production-upgrade-procedure) lists approval gates and preservation checks.
