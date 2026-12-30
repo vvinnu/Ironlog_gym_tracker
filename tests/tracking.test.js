@@ -26,6 +26,21 @@ test("switches preserve reps, require explicit choices and leave originals intac
 });
 
 for (const [card, volume] of [[standard,300],[shared,550],[separate,600]]) {
+  test((card.tracking_mode || "standard") + " copy keeps only today's notes and excludes historical identities", () => {
+    const previous = {
+      ...card, workout_notes:"old workout", exercise_notes:"old exercise", workout_date:"2026-01-01",
+      sets:[{...card.rows[0], id:"old", set_number:4, notes:"old set", created_at:"2026-01-01",
+        duration_seconds:30, distance_km:0}],
+    };
+    const current = [{id:"local", cloud_id:"saved", notes:"today"}];
+    const measurements = {...card.rows[0], duration_seconds:30, distance_km:0};
+    assert.deepEqual(copyTrackingRows(previous, "lbs"), [measurements]);
+    assert.deepEqual(copyTrackingRows(previous, "lbs", current), [{...measurements, notes:"today"}]);
+    assert.throws(() => copyTrackingRows(previous, "lbs", [{}, ...current]), /discard today's note on set 2/);
+    assert.equal(previous.sets[0].notes, "old set");
+    assert.equal(current[0].notes, "today");
+  });
+
   test((card.tracking_mode || "standard") + " draft JSON, proposed payload, volume, history and copy", () => {
     const payload = trackingPayload(JSON.parse(JSON.stringify(card)));
     const workout_sets = payload.sets.map(set => {

@@ -53,6 +53,7 @@ export function getPreviousPerformance(workouts) {
         workout_date: workout.workout_date,
         workout_name: workout.name,
         workout_notes: workout.notes || "",
+        exercise_notes: workout.workout_exercises?.find(card => card.exercise_id === exerciseId)?.notes || "",
         tracking_mode: sets[0]?.tracking_mode || "standard",
         weight_unit: sets[0]?.weight_unit || "kg",
         sets: sets.sort((a, b) => a.set_number - b.set_number),

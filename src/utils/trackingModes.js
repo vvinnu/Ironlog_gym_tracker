@@ -88,11 +88,19 @@ export function trackingPayload(card) {
   };
 }
 
-/** Always copy from the recorded unit, leaving source precision intact. */
-export function copyTrackingRows(previous, unit) {
+/** Copy measurements only. Today's notes follow the displayed set positions. */
+export function copyTrackingRows(previous, unit, currentRows = []) {
   const mode = previous.tracking_mode || "standard";
-  return previous.sets.map(set => {
+  const missing = currentRows.findIndex((row, index) => row.notes && index >= previous.sets.length);
+  if (missing !== -1) {
+    throw new Error(`Copy stopped. The previous workout has fewer sets and would discard today's note on set ${missing + 1}. Your sets are unchanged.`);
+  }
+  return previous.sets.map((set, index) => {
     const row = {};
+    if (currentRows[index]?.notes) row.notes = currentRows[index].notes;
+    for (const key of ["duration_seconds", "distance_km"]) {
+      if (present(set[key])) row[key] = set[key];
+    }
     for (const key of fields[mode]) {
       const value = set[key] ?? (key === "weight" ? set.weight_kg : null);
       const from = key === "weight" && set.weight == null ? "kg" : set.weight_unit || previous.weight_unit || "kg";

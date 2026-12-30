@@ -167,25 +167,43 @@ useEffect(() => {
     }
 
     const mode = previous.tracking_mode || "standard";
-    const setFields = [...fields[card.tracking_mode || "standard"], "notes", "duration_seconds", "distance_km"];
+    let copied;
+    try {
+      copied = copyTrackingRows(previous, card.weight_unit, card.rows);
+    } catch (error) {
+      setMessage(error.message);
+      return;
+    }
+    const setFields = [...fields[card.tracking_mode || "standard"], "duration_seconds", "distance_km"];
     const hasSetData = card.rows.some(row =>
       row.cloud_id || setFields.some(key => row[key] != null && row[key] !== "")
     );
+    if (hasSetData && mode === (card.tracking_mode || "standard") &&
+        copied.length === card.rows.length && copied.every((row, index) =>
+          setFields.every(key => String(row[key] ?? "") === String(card.rows[index][key] ?? ""))
+        )) {
+      setMessage("Today's sets already match the previous measurements.");
+      return;
+    }
+    const layout = mode === "standard" ? "standard" : `${mode}-weight unilateral`;
     if (hasSetData && !window.confirm(
-      "Replace all sets including notes and metrics with previous " + mode + " measurements?"
+      `Replace today's sets for ${card.name} with ${copied.length} previous ${layout} ${copied.length === 1 ? "set" : "sets"}? ` +
+      "Only measurements and set count are copied. Today's notes stay in place."
     )) return;
 
     if (SESSION_V2) {
-      const rows = copyTrackingRows(previous, card.weight_unit).map(row => ({...row, id:crypto.randomUUID()}));
+      const rows = copied.map(row => ({...row, id:crypto.randomUUID()}));
       onRemove(null, card.rows);
       updateCard(card.id, c => ({...c, tracking_mode:mode, rows, saved:false}));
+      setMessage("");
       return;
     }
 
     const copiedRows = [...previous.sets]
       .sort((a, b) => a.set_number - b.set_number)
-      .map(set => ({
+      .map((set, index) => ({
         id: crypto.randomUUID(),
+        notes: card.rows[index]?.notes,
         weight:
           set.weight_kg == null
             ? ""
@@ -614,7 +632,7 @@ useEffect(() => {
                           </p>
                         )}
 
-                        {/* 02.02 - Optional notes from thea
+                        {/* 02.02 - Optional notes from the
                             same previous workout session. */}
                         {previous && (
                           <div
@@ -678,7 +696,10 @@ useEffect(() => {
                                   overflowWrap: "anywhere",
                                 }}
                               >
-                                {previous.workout_notes.trim() ||
+                                {[previous.workout_notes?.trim(),
+                                  previous.exercise_notes && `Exercise: ${previous.exercise_notes}`,
+                                  ...previous.sets.filter(set => set.notes).map(set => `Set ${set.set_number}: ${set.notes}`),
+                                ].filter(Boolean).join("\n") ||
                                   "No notes recorded for this session."}
                               </div>
                             )}
