@@ -85,3 +85,9 @@ Synthetic test fixtures remain in IronLog-Test. Physical devices, cached client 
 ## Production verification on 2026-12-30
 
 Both migrations committed in order with writes paused. All nine baseline tables matched, including seven drafts. Postflight returned zero exceptions. Writes resumed and SESSION_V2 was enabled. All 36 tests and the Vite build passed. Physical-device verification is pending.
+
+## Timed sets and incomplete drafts (pending database approval)
+
+- In all four modes, save partial sets, an internal blank row and zero values without a prompt. Reload locally and resume from the cloud separately. Compare missing values, zeros, notes and set order.
+- Try both choices when adding another exercise. Complete with collapsed invalid cards. Check set numbers, expansion, scrolling without keyboard focus and highlights clearing after edits. Unused trailing rows should be ignored.
+- Check a timed set with zero weight and 01:30 in both units. Verify 90 seconds, preference recovery, history and measurement-only copying. Confirm no reps or volume contribution.

@@ -5,7 +5,14 @@ import { canonical, adoptLegacy, mergeDraft, pendingKey, savePending, sessionReq
 const sameSnapshot = (left, right) => canonical(left) === canonical(right);
 
 // 01. Resolve missing pre-migration identities before storing the immutable request.
-async function prepare(workout, cards) {
+async function prepare(workout, cards, complete) {
+  // Draft saves never ask to resolve ambiguous legacy ownership or rotation state.
+  // Keep those entries locally until the existing recovery decision can be made.
+  if (!complete && ((!workout.cloud_id && localStorage.getItem("ironlog-unconfirmed-v1:" + workout.owner_user_id + ":" + workout.id)) ||
+      (workout.cloud_id && workout.session_revision == null) ||
+      (workout.rotation_id && workout.rotation_revision == null))) {
+    throw new Error("Legacy save history is uncertain. Local entries retained. Review cloud drafts and history before resuming or completing.");
+  }
   if (!workout.cloud_id && localStorage.getItem("ironlog-unconfirmed-v1:" + workout.owner_user_id + ":" + workout.id) &&
       !window.confirm("A legacy save may already exist. Check drafts and history first. Create a new workout anyway?")) {
     throw new Error("Local entries retained.");
@@ -51,7 +58,7 @@ export async function persistVersioned(workout, cards, complete, retry, stillAct
     current.p_context.request_id = request.p_context.request_id;
     if (!sameSnapshot(request, current)) throw new Error("Local edits differ from the pending save. Both were kept.");
   } else {
-    ({workout, cards} = await prepare(workout, cards));
+    ({workout, cards} = await prepare(workout, cards, complete));
     request = sessionRequest(workout, cards, complete);
     if (!stillActive() || originalMeta !== localStorage.getItem(metadata) ||
         originalCards !== localStorage.getItem(draft)) throw new Error("Local draft changed.");

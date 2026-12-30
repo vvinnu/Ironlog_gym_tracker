@@ -29,3 +29,9 @@ Grant review must include inherited and column privileges, default privileges, s
 The proposal uses one deferred composite FK for unit and mode changes within the transaction. Test validation at commit. Cards are upserted by session and exercise, sets by card and number with v2 ID checks. Only explicit removal lists may remove existing rows. Legacy callers without removal lists must preserve saved rows. See the verification guide for the complete contract and rehearsal matrix.
 
 Security references include [PostgreSQL function ownership and definer safety](https://www.postgresql.org/docs/current/sql-createfunction.html) and [PostgreSQL grants](https://www.postgresql.org/docs/current/sql-grant.html).
+
+## Pending timed sets and draft validation
+
+`20261230_002_timed_drafts.sql` requires both prior session migrations. It reuses duration_seconds and weight_kg, marks draft rows with draft_only and checks all cards at completion. Do not release the updated logger before the migration passes verification.
+
+After approval, rehearse on IronLog-Test with synthetic records. Compare existing rows across all original columns before and after migration. Follow the timed checks in docs/QA.md and independently submit incomplete completion requests through the RPC. Verify rejection leaves the draft, revision and rotation unchanged. Correct the sets, complete once and check that no completed set has draft_only enabled. Confirm completed records remain immutable.

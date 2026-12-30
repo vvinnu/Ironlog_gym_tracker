@@ -1,14 +1,14 @@
 
-import { useEffect,useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus, Save, ChevronDown, ChevronUp, X } from "lucide-react";
 import "./WorkoutLogger.css";
 import TrackingRows from "./TrackingRows.jsx";
 import { SESSION_V2 } from "../utils/sessionV2.js";
-import { copyTrackingRows, fields, trackingPayload } from "../utils/trackingModes.js";
+import { copyTrackingRows, fields, setIssues, trackingPayload } from "../utils/trackingModes.js";
 import { DEFAULT_EXERCISE_UNIT, convertWeight, displayMeasurement } from "../utils/exerciseWeights";
 
-const blankRows = () =>
-  Array.from({ length: 3 }, (_, i) => ({
+const blankRows = (length = 3) =>
+  Array.from({ length }, () => ({
     id: crypto.randomUUID(),
     weight: "",
     reps: "",
@@ -57,6 +57,16 @@ const [createError, setCreateError] = useState("");
 const [message, setMessage] = useState("");
 const [busy, setBusy] = useState(false);
 
+const logger = useRef(null);
+const [review, setReview] = useState(null);
+const issues = review ? setIssues(cards, review.includeEmpty) : [];
+
+useEffect(() => {
+  if (!review) return;
+  const target = logger.current?.querySelector(".tracking-sets input[aria-invalid=true]");
+  target?.scrollIntoView({behavior:"smooth", block:"center"});
+}, [review]);
+
 // 01.04 - Automatically save unfinished changes locally.
 useEffect(() => {
   try {
@@ -76,12 +86,33 @@ useEffect(() => {
     );
   };
 
-  const addExercise = exercise => {
+  // Review only entered rows when adding. Completion also requires a set on each card.
+  function reviewSets(includeEmpty) {
+    const problems = setIssues(cards, includeEmpty);
+    if (!problems.length) return true;
+    const summary = problems.map(issue => issue.message).join("\n");
+    if (includeEmpty) {
+      window.alert("Review these sets before completing your workout.\n\n" + summary);
+    } else if (window.confirm(summary + "\n\nOK to continue adding with an incomplete draft, or Cancel to review.")) {
+      return true;
+    }
+    setSearchOpen(false);
+    logger.current?.querySelector(".ironlog-search input")?.blur();
+    setCards(current => current.map(card => problems.some(issue => issue.cardId === card.id)
+      ? {...card, collapsed:false, rows:card.rows.length ? card.rows : blankRows(1)}
+      : card));
+    setReview({includeEmpty});
+    return false;
+  }
+
+  const addExercise = (exercise, reviewed = false) => {
     if (cards.some(c => c.exercise_id === exercise.id)) {
       setMessage("This exercise is already in your workout.");
       return;
     }
 
+    if (!reviewed && cards.length && !reviewSets(false)) return;
+    setReview(null);
     setCards(previous => [
       ...previous,
       {
@@ -105,11 +136,12 @@ useEffect(() => {
   // 02.01 - Create a private exercise without leaving the active workout.
   const submitCustomExercise = async () => {
     if (creating || busy || !customForm) return;
+    if (!reviewSets(false)) return;
     setCreating(true);
     setCreateError("");
     try {
       const exercise = await onCreateExercise(customForm);
-      addExercise(exercise);
+      addExercise(exercise, true);
       setCustomForm(null);
     } catch (error) {
       setCreateError(error.message || "Unable to create exercise.");
@@ -185,7 +217,7 @@ useEffect(() => {
       setMessage("Today's sets already match the previous measurements.");
       return;
     }
-    const layout = mode === "standard" ? "standard" : `${mode}-weight unilateral`;
+    const layout = mode === "timed" ? "Weight + Duration" : mode === "standard" ? "standard" : `${mode}-weight unilateral`;
     if (hasSetData && !window.confirm(
       `Replace today's sets for ${card.name} with ${copied.length} previous ${layout} ${copied.length === 1 ? "set" : "sets"}? ` +
       "Only measurements and set count are copied. Today's notes stay in place."
@@ -248,7 +280,7 @@ useEffect(() => {
     }));
   };
 
-  const prepareSets = card => {
+  const prepareSets = (card, draft) => {
     const filled = row =>
       row.weight.trim() !== "" ||
       row.reps.trim() !== "";
@@ -264,24 +296,9 @@ useEffect(() => {
             Number(row.weight) < 0)) ||
         (row.reps !== "" &&
           (!Number.isInteger(Number(row.reps)) ||
-            Number(row.reps) <= 0))
+            Number(row.reps) < (draft ? 0 : 1)))
       ) {
         throw new Error(`Invalid values in ${card.name}.`);
-      }
-    }
-
-    const gap = entered.some(
-      (row, index) => row.index !== index
-    );
-
-    if (gap) {
-      const proceed = window.confirm(
-        `${card.name}: An earlier set is empty. ` +
-        "Move filled sets up and number them consecutively?"
-      );
-
-      if (!proceed) {
-        throw new Error("Review the skipped set.");
       }
     }
 
@@ -294,32 +311,15 @@ useEffect(() => {
     }));
   };
 
-  const buildPayload = () => {
-    if (SESSION_V2) {
-      for (const card of cards) {
-        const keys = fields[card.tracking_mode || "standard"];
-        let skipped = false;
-        let review = false;
-        for (const row of card.rows) {
-          const count = keys.filter(k => row[k] !== "" && row[k] != null).length;
-          if (!count && row.duration_seconds == null && row.distance_km == null) {
-            if (row.cloud_id) throw new Error("Use Remove set to delete a stored set.");
-            skipped = true;
-          } else if (skipped || (count && count < keys.length)) review = true;
-        }
-        if (review && !window.confirm(card.name + " has gaps or partial entries. Skip empty rows and keep partial sets?")) {
-          throw new Error("Review your sets before saving.");
-        }
-      }
-      return cards.map(trackingPayload);
-    }
+  const buildPayload = (draft = false) => {
+    if (SESSION_V2) return cards.map(card => trackingPayload(card, {draft}));
     if (cards.some(card => card.tracking_mode && card.tracking_mode !== "standard")) {
       throw new Error("Keep this side-specific draft for the updated editor.");
     }
     return cards.map(card => ({
       exercise_id: card.exercise_id,
       weight_unit: card.weight_unit || "kg",
-      sets: prepareSets(card),
+      sets: prepareSets(card, draft),
     }));
   };
 
@@ -327,7 +327,7 @@ useEffect(() => {
     if (busy) return;
 
     try {
-      const payload = buildPayload();
+      const payload = buildPayload(true);
 
       setBusy(true);
       setMessage("");
@@ -351,7 +351,7 @@ useEffect(() => {
   };
 
   const saveWorkout = async () => {
-    if (busy) return;
+    if (busy || !reviewSets(true)) return;
 
     try {
       const payload = buildPayload();
@@ -396,7 +396,7 @@ useEffect(() => {
     return <p role="alert">Your draft is retained. Resume with the updated editor.</p>;
   }
   return (
-    <div className="ironlog-logger">
+    <div className="ironlog-logger" ref={logger}>
       <h2>Workout in progress</h2>
 
       <div className="ironlog-search" onBlur={e => {
@@ -452,14 +452,14 @@ useEffect(() => {
       </div>
 
       {cards.map(card => (
-        <div className="ironlog-card" key={card.id}>
+        <div className={card.collapsed ? "ironlog-card is-collapsed" : "ironlog-card"} key={card.id}>
           <div className="ironlog-card-header">
             <div>
 
               <h3>{card.name}</h3>
 
               {/* 04.01 - Show planned targets as guidance only. */}
-              {(card.target_sets || card.target_reps) && (
+              {!card.collapsed && (card.target_sets || card.target_reps) && (
                 <small
                   style={{
                     display: "block",
@@ -481,7 +481,8 @@ useEffect(() => {
 
             <div className="ironlog-actions">
               <button
-                aria-label="Collapse exercise"
+                aria-expanded={!card.collapsed}
+                aria-label={card.collapsed ? "Expand exercise" : "Collapse exercise"}
                 onClick={() =>
                   updateCard(card.id, c => ({
                     ...c,
@@ -581,7 +582,7 @@ useEffect(() => {
                             <div className="ironlog-set-grid">
                               <strong>Set</strong>
                               <strong>Weight</strong>
-                              <strong>Reps</strong>
+                              <strong>{previous.tracking_mode === "timed" ? "Time (mm:ss)" : "Reps"}</strong>
 
                               {[...previous.sets]
                                 .sort(
@@ -712,6 +713,7 @@ useEffect(() => {
               })()}
 
               {SESSION_V2 ? <TrackingRows card={card} disabled={busy}
+                issues={issues.filter(issue => issue.cardId === card.id)}
                 onChange={changed => updateCard(card.id, () => changed)}
                 onRemove={row => {
                   if (!window.confirm("Remove this set and its measurements?")) return;

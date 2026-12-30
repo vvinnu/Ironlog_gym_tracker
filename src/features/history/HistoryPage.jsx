@@ -160,7 +160,7 @@ export default function HistoryPage({ workouts, setActiveWorkout, setTab, emptyW
                             <div className="history-set-header">
                               <span>SET</span>
                               <span>WEIGHT</span>
-                              <span>REPS</span>
+                              <span>{exercise.sets[0]?.tracking_mode === "timed" ? "TIME (mm:ss)" : "REPS"}</span>
                             </div>
 
                             {exercise.sets.map((set, index) => (
@@ -181,10 +181,10 @@ export default function HistoryPage({ workouts, setActiveWorkout, setTab, emptyW
                                 </span>
 
                                 {/* 01.02.07 - Optional set metrics. */}
-                                {(set.duration_seconds != null ||
+                                {((set.tracking_mode !== "timed" && set.duration_seconds != null) ||
                                   set.distance_km != null) && (
                                   <div className="history-set-extras">
-                                    {set.duration_seconds != null && (
+                                    {(set.tracking_mode !== "timed" && set.duration_seconds != null) && (
                                       <span>
                                         Duration: {set.duration_seconds} sec
                                       </span>

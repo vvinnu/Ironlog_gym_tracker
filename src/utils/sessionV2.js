@@ -1,6 +1,6 @@
 /** Session snapshots, acknowledgement checks and account-scoped recovery. */
 import { originalDate } from "./workoutDates.js";
-import { restoreTrackingCard, trackingPayload } from "./trackingModes.js";
+import { restoreTrackingCard, setIssues, trackingPayload } from "./trackingModes.js";
 
 // Both production migrations and preservation checks passed on 2026-12-30.
 export const SESSION_V2 = true;
@@ -17,6 +17,10 @@ export function sessionRequest(workout, cards, complete) {
   }
   if (workout.rotation_id && workout.rotation_revision == null) {
     throw new Error("Missing original rotation revision");
+  }
+  if (complete) {
+    const issues = setIssues(cards);
+    if (issues.length) throw new Error(issues.map(issue => issue.message).join("\n"));
   }
   return {
     p_context: {
@@ -39,7 +43,7 @@ export function sessionRequest(workout, cards, complete) {
     p_name: workout.name.trim(),
     p_workout_date: date,
     p_notes: workout.notes || "",
-    p_exercises: cards.map(trackingPayload),
+    p_exercises: cards.map(card => trackingPayload(card, {draft: !complete})),
     p_complete: complete,
   };
 }
@@ -118,20 +122,17 @@ export function mergeDraft(workout, cards, request, row) {
     const stored = row.workout_exercises.find(item => item.exercise_id === card.exercise_id);
     const sent = request.p_exercises[index];
     if (!stored?.id || stored.workout_sets.length !== sent.sets.length ||
-        sent.exercise_id !== card.exercise_id || canonical(trackingPayload(card)) !== canonical(sent)) {
+        sent.exercise_id !== card.exercise_id || canonical(trackingPayload(card, {draft:true})) !== canonical(sent)) {
       throw new Error("Draft contents changed during the save.");
     }
     const saved = restoreTrackingCard(stored);
-    let next = 0;
-    const rows = card.rows.map(input => {
-      if (!trackingPayload({...card, rows:[input]}).sets.length) return input;
-      const set = sent.sets[next++];
+    const rows = card.rows.map((input, index) => {
+      const set = sent.sets[index];
+      if (!set) return input;
       const match = saved.rows.find(item => item.set_number === set.set_number);
       if (!match?.cloud_id || (set.id && set.id !== match.cloud_id)) throw new Error("Set identity changed.");
       return {...match, id:input.id};
     });
-    // Compact confirmed gaps so subsequent additions follow stored set numbers.
-    rows.sort((a,b) => (a.set_number ?? Infinity) - (b.set_number ?? Infinity));
     return {...card, ...saved, id:card.id, rows, saved:true};
   });
   return {
@@ -153,7 +154,7 @@ export function adoptLegacy(workout, cards, row) {
     const card = merged.find(item => item.exercise_id === stored.exercise_id);
     if (!card) throw new Error("Resume the cloud draft to review missing exercises.");
     card.cloud_id = stored.id;
-    const entered = card.rows.filter(input => trackingPayload({...card, rows:[input]}).sets.length);
+    const entered = card.rows.filter(input => trackingPayload({...card, rows:[input]}, {draft:true}).sets.length);
     for (const set of stored.workout_sets) {
       const input = entered[set.set_number - 1];
       if (!input || set.duration_seconds != null || set.distance_km != null) {

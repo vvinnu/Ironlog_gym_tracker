@@ -32,6 +32,16 @@ export function switchMode(card, target, choice) {
       throw new Error("Choose which side's weight to keep.");
     }
     const shared = choice === "right" ? right : left;
+    if (target === "timed") {
+      if ([reps, left_reps, right_reps].some(present) && !choice) {
+        throw new Error("Switching to time will remove entered repetitions.");
+      }
+      return { ...rest, weight: shared, duration_seconds: rest.duration_seconds ?? "" };
+    }
+    if (mode === "timed" && present(rest.duration_seconds)) {
+      if (!choice) throw new Error("Switching to repetitions will remove entered times.");
+      rest.duration_seconds = null;
+    }
     if (target === "standard") {
       if ([left_reps, right_reps].some(present) && !sides.includes(choice)) {
         throw new Error("Choose which side to keep.");
@@ -54,17 +64,58 @@ export function switchMode(card, target, choice) {
 // 02. Versioned RPC and history shapes
 export const fields = {
   standard: ["weight", "reps"],
+  timed: ["weight", "duration_seconds"],
   shared: ["weight", "left_reps", "right_reps"],
   separate: ["left_weight", "left_reps", "right_weight", "right_reps"],
 };
 
-/** Serialize filled rows after gap confirmation, preserving partial entries. */
-export function trackingPayload(card) {
+export const fieldNames = {
+  weight: "Weight", reps: "Reps", left_weight: "Left weight", right_weight: "Right weight",
+  left_reps: "Left reps", right_reps: "Right reps", duration_seconds: "Time (mm:ss)",
+};
+
+function entered(row, keys) {
+  return row.cloud_id || keys.some(key => present(row[key])) ||
+    present(row.duration_seconds) || present(row.distance_km) || present(row.notes);
+}
+
+function valid(key, value, draft) {
+  const n = Number(value);
+  if (key.endsWith("weight")) return Number.isFinite(n) && n >= 0 && n < 1000000;
+  return Number.isInteger(n) && n >= (draft ? 0 : 1) && n <= 2147483647;
+}
+
+/** Ignore unused trailing rows. A gap before an entered set needs review. */
+export function setIssues(cards, includeEmpty = true) {
+  const issues = [];
+  for (const card of cards) {
+    const keys = fields[card.tracking_mode || "standard"];
+    const last = card.rows.findLastIndex(row => entered(row, keys));
+    if (last < 0 && !includeEmpty) continue;
+    for (let index = 0; index <= Math.max(last, 0); index++) {
+      const row = card.rows[index] || {};
+      const invalid = keys.filter(key => !present(row[key]) || !valid(key, row[key], false));
+      if (!invalid.length) continue;
+      const reason = last < 0 ? "No sets entered" : !entered(row, keys) ? "Skipped set" : "";
+      const details = invalid.map(key => {
+        if (!present(row[key])) return fieldNames[key] + " missing";
+        return fieldNames[key] + (key.endsWith("weight") ? " must be 0 to under 1,000,000" :
+          key === "duration_seconds" ? " must be positive" : " must be a positive integer");
+      });
+      issues.push({cardId:card.id, index, invalid,
+        message: card.name + " - set " + (index + 1) + ": " + [reason, ...details].filter(Boolean).join(", ")});
+    }
+  }
+  return issues;
+}
+
+/** Keep internal gaps in drafts and omit only trailing placeholders. */
+export function trackingPayload(card, {draft = false} = {}) {
   const tracking_mode = card.tracking_mode || "standard";
   const keys = fields[tracking_mode];
   let nextNumber = Math.max(0, ...card.rows.map(row => row.set_number || 0));
-  const sets = card.rows.filter(row => row.cloud_id || keys.some(key => present(row[key])) ||
-      present(row.duration_seconds) || present(row.distance_km))
+  const last = card.rows.findLastIndex(row => entered(row, keys));
+  const sets = card.rows.slice(0, last + 1)
     .map(row => {
       const set = { set_number: row.set_number || ++nextNumber };
       if (row.cloud_id) set.id = row.cloud_id;
@@ -73,9 +124,7 @@ export function trackingPayload(card) {
       }
       for (const key of keys) {
         const value = present(row[key]) ? Number(row[key]) : null;
-        if (value !== null && (key.endsWith("reps")
-          ? !Number.isInteger(value) || value <= 0 || value > 2147483647
-          : !Number.isFinite(value) || value < 0 || value >= 1000000)) {
+        if (value !== null && !valid(key, value, draft)) {
           throw new Error("Invalid " + key);
         }
         set[key] = value;
@@ -102,6 +151,7 @@ export function copyTrackingRows(previous, unit, currentRows = []) {
       if (present(set[key])) row[key] = set[key];
     }
     for (const key of fields[mode]) {
+      if (key === "duration_seconds") continue;
       const value = set[key] ?? (key === "weight" ? set.weight_kg : null);
       const from = key === "weight" && set.weight == null ? "kg" : set.weight_unit || previous.weight_unit || "kg";
       const factor = unit === from ? 1 : from === "lbs" ? KG_PER_LB : 1 / KG_PER_LB;
@@ -121,7 +171,7 @@ export function changeTrackingUnit(card, unit) {
     for (const key of ["weight", "left_weight", "right_weight"]) {
       if (present(row[key])) {
         const kilos = card.weight_unit === "kg" ? Number(row[key]) : row[key] * KG_PER_LB;
-        next[key] = String(Number((unit === "kg" ? kilos : kilos / KG_PER_LB).toFixed(8)));
+        next[key] = String(Number((unit === "kg" ? kilos : kilos / KG_PER_LB).toFixed(card.tracking_mode === "timed" ? 2 : 8)));
       }
     }
     return next;
@@ -138,7 +188,9 @@ export function restoreTrackingCard(card) {
       id: set.id, cloud_id: set.id, set_number: set.set_number, notes: set.notes,
       duration_seconds: set.duration_seconds, distance_km: set.distance_km,
     };
-    for (const key of fields[mode]) row[key] = present(set[key]) ? String(set[key]) : "";
+    for (const key of fields[mode]) {
+      if (key !== "duration_seconds") row[key] = present(set[key]) ? String(set[key]) : "";
+    }
     return row;
   });
   return {
