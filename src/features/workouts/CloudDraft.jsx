@@ -1,6 +1,7 @@
 /** Lazy, read-only cloud preview. App owns resume and deletion. */
 import { useState } from "react";
 import { ChevronDown, ChevronUp, Trash2 } from "lucide-react";
+import { displayDate } from "../../utils/progressInsights";
 import RecordedSets from "../../components/RecordedSets";
 
 // 01. Cache details only for this mounted draft revision.
@@ -29,7 +30,7 @@ export default function CloudDraft({ draft, preview, resume, remove }) {
       }}>
         {open ? <ChevronUp size={17}/> : <ChevronDown size={17}/>}
         <span><strong>{draft.name}</strong>
-          <small>{draft.workout_date} · {count} exercise{count === 1 ? "" : "s"}</small>
+          <small>{displayDate(draft.workout_date)} · {count} exercise{count === 1 ? "" : "s"}</small>
         </span>
       </button>
       <button type="button" className="primary" onClick={() => resume(draft)}>Resume</button>
@@ -42,8 +43,11 @@ export default function CloudDraft({ draft, preview, resume, remove }) {
       {error && <p role="alert">{error} <button className="secondary" onClick={load}>Retry</button></p>}
       {details?.notes && <p>Workout notes · {details.notes}</p>}
       {details && !details.workout_exercises.length && <small>No exercises recorded</small>}
-      {details && [...details.workout_exercises].sort((a,b) => a.position-b.position).map(card =>
-        <section key={card.id}><strong>{card.exercise_name}</strong><RecordedSets card={card}/></section>)}
+      <div className="cloud-grid">{details && [...details.workout_exercises].sort((a,b) => a.position-b.position).map(card =>
+        <section key={card.id}>
+          <header><strong>{card.exercise_name}</strong><small>{card.workout_sets.length} {card.workout_sets.length===1 ? "set" : "sets"}</small></header>
+          <RecordedSets card={card}/>
+        </section>)}</div>
     </div>}
   </article>;
 }

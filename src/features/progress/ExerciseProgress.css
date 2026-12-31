@@ -1,17 +1,65 @@
-.exercise-progress { min-width:0; overflow-wrap:anywhere; font-size:14px; }
-.exercise-progress h3 { margin:15px 0 6px; }
-.trend-controls, .trend-summary, .trend-sides { display:flex; gap:8px; margin:10px 0; }
-.trend-controls { flex-wrap:wrap; }
-.exercise-progress label { display:block; flex:1 1 125px; min-width:0; font-size:13px; color:#cbd4df; }
-.exercise-progress :is(input,select) { display:block; box-sizing:border-box; width:100%; min-width:0; margin-top:4px; padding:8px; min-height:40px; background:#111722; color:white; border:1px solid #394354; border-radius:8px; }
-.trend-summary > div, .trend-sides button { min-width:0; flex:1; background:#171f29; padding:8px; border-radius:8px; font-size:13px; line-height:1.6; }
-.trend-sides button { border:0; color:white; min-height:40px; padding:4px; }
-.trend-sides button[aria-pressed=true] { color:#111; background:#baff49; }
-.trend-summary strong, .trend small { color:#baff49; }
-.trend-summary .right-side strong, .trend small span { color:#6edbff; }
-.exercise-progress details { border-top:1px solid #303746; }
-.exercise-progress summary { cursor:pointer; padding:10px 0; list-style:none; }
-.exercise-progress summary svg { vertical-align:middle; margin-right:5px; }
-.exercise-progress details[open] summary svg { transform:rotate(180deg); }
-.exercise-progress summary small { display:block; margin-left:21px; color:#b9c4d1; }
-.exercise-progress .recharts-tooltip-wrapper { font-size:12px; }
+/* 01. Compact progress navigation and controls */
+.pg { font-size:14px; min-width:0; overflow-wrap:anywhere; }
+.pg .panel { min-width:0; padding:clamp(10px,3vw,20px); }
+.pg h2 { font-size:17px; margin:0; }
+.pg h3 { margin:10px 0; font-size:15px; }
+.pg small { color:#aeb9cc; font-size:12px; display:block; }
+.pg-row,.pg-switch,.pg-picker,.pg-legend,.pg-check { display:flex; align-items:center; gap:6px; }
+.pg-row { justify-content:space-between; flex-wrap:wrap; margin:10px 0; }
+.pg-switch { padding:3px; background:#10151e; border:1px solid #2b3340; border-radius:12px; margin:12px 0; gap:2px; }
+.pg-switch button,.pg-calendar button { background:transparent; color:#c8d2df; border:0; border-radius:9px; min-height:38px; padding:4px; }
+.pg-switch button { flex:1 1 auto; font-weight:650; font-size:13px; }
+.pg-switch button[aria-pressed=true] { background:var(--lime); color:#10151e; }
+.pg-switch.pg-main { margin-top:0; }
+.pg-main button { display:flex; align-items:center; justify-content:center; gap:6px; min-height:44px; flex:1; }
+.pg select,.pg-range input,.pg-picker { box-sizing:border-box; width:100%; min-width:0; background:#101621; border:1px solid #343d4e; padding:8px; color:#f6f8fb; min-height:40px; border-radius:10px; font-size:13px; }
+.pg select { margin:4px 0; }
+.pg-range { max-width:100%; }
+.pg-range > div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; }
+.pg-range label { min-width:0; }
+.pg-range input { padding:4px; }
+.pg-picker { position:relative; padding:2px 10px; color:#bcc7d6; }
+.pg-picker input { flex:1; min-width:0; background:transparent; color:white; border:0; padding:9px 0; font-size:16px; }
+.pg-picker > svg { pointer-events:none; }
+.pg-picker [role=listbox] { position:absolute; top:100%; left:0; width:100%; z-index:5; max-height:240px; overflow:auto; background:#151c27; border:1px solid #354054; border-radius:10px; box-shadow:0 14px 24px #0008; }
+.pg-picker button { display:block; width:100%; padding:12px; text-align:left; background:none; color:white; border:0; }
+.pg-picker button:hover,.pg-picker [aria-selected=true] { color:var(--lime); background:#222b37; }
+.pg-check input { width:18px; height:18px; accent-color:var(--lime); }
+.pg-check { min-height:38px; }
+
+/* 02. Summaries and observations */
+.pg-stats,.pg-highlights,.pg-pairs,.pg-body { display:grid; gap:9px; margin:12px 0; }
+.pg-stats { grid-template-columns:repeat(auto-fit,minmax(min(104px,100%),1fr)); }
+.pg-highlights { grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr)); }
+.pg-body { grid-template-columns:repeat(auto-fit,minmax(min(370px,100%),1fr)); align-items:start; }
+.pg-pairs { grid-template-columns:repeat(auto-fit,minmax(min(105px,100%),1fr)); }
+.pg-stats > div,.pg-pairs > div,.pg-highlights button { background:#171e29; color:#e7edf6; border:1px solid #293241; border-radius:12px; padding:11px; min-width:0; text-align:left; }
+.pg-stats strong,.pg-highlights strong { display:block; font-size:17px; margin-top:5px; }
+.pg-highlights button { display:grid; gap:6px; line-height:1.45; }
+.pg-highlights button:hover { border-color:var(--lime); }
+.pg-highlights strong svg,.pg summary svg { float:right; }
+.pg-highlights small:first-child { display:flex; align-items:center; gap:6px; font-weight:650; }
+.pg-highlights small:first-child,.pg-pairs strong { color:var(--lime); }
+.pg-pairs .right strong { color:#6edbff; }
+.pg-pairs { font-size:13px; line-height:1.7; }
+.pg-note { background:#1d271d; border-left:3px solid var(--lime); padding:10px; font-size:13px; line-height:1.5; border-radius:5px; }
+.pg-note span { display:block; }
+.pg-exercise { max-width:900px; margin-inline:auto; }
+.pg details { border-top:1px solid #313947; }
+.pg summary { list-style:none; cursor:pointer; padding:12px 0; line-height:1.55; }
+.pg details[open] summary svg { transform:rotate(180deg); }
+.pg details p { white-space:pre-wrap; }
+.pg-legend { flex-wrap:wrap; font-size:12px; }
+.pg-tip { background:#101621f5; border:1px solid #354054; padding:8px; border-radius:8px; font-size:12px; white-space:normal; max-width:180px; }
+.pg-calendar { max-width:420px; margin:auto; }
+.pg-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); text-align:center; gap:3px; }
+.pg-days button:enabled { background:var(--lime); color:#10151e; font-weight:bold; }
+.pg-days button.outside { opacity:.32; }
+@media(max-width:520px) {
+  .pg-main button { flex-direction:column; gap:3px; }
+  .pg-switch button { font-size:clamp(10px,3vw,12px); padding:3px 2px; }
+  .pg-stats > div,.pg-pairs > div { padding:8px; }
+  .pg-stats strong { font-size:15px; }
+  .pg-stats small,.pg-pairs { font-size:11px; }
+  .pg-days button { min-height:33px; }
+}

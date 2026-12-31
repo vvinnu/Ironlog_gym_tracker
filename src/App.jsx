@@ -36,7 +36,9 @@ const HistoryPage = lazy(() => import("./features/history/HistoryPage"));
 const ProgressPage = lazy(() => import("./features/progress/ProgressPage"));
 const SettingsPage = lazy(() => import("./features/settings/SettingsPage"));
 export default function App(){
+  const [checkInShortcut,setCheckInShortcut] = useState(false);
   const [tab,setTab] = useState("Overview");
+  useEffect(() => { if (tab !== "Progress") setCheckInShortcut(false); }, [tab]);
   // 02.14 - Keep authentication state in the dedicated hook.
   const {
     user, authLoading, recoveryMode, recoveryReady,
@@ -1650,6 +1652,7 @@ setTab("History");
         workouts={workouts} weights={weights} weekCount={weekCount}
         totalVolume={totalVolume} prs={prs} latestWeight={latestWeight}
         weightUnit={weightUnit} setTab={setTab}
+        onCheckIn={() => { setCheckInShortcut(true); setTab("Progress"); }}
         setActiveWorkout={setActiveWorkout} emptyWorkout={createEmptyWorkout}      />}      
       
 {tab === "Workouts" && (
@@ -1704,10 +1707,10 @@ setTab("History");
       />}
 {tab==="Progress" && <ProgressPage
         key={user.id}
+        checkIn={checkInShortcut}
         preferences={defaults}
         workouts={workouts.filter(workout => workout.user_id === user.id)}
         weights={weights}
-        prs={prs}
         weightUnit={weightUnit}
         setWeightUnit={setWeightUnit}
         logWeight={logWeight}

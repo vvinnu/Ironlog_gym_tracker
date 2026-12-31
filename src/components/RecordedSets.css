@@ -8,7 +8,16 @@
 .cloud-row svg { flex:none; }
 .cloud-row small, .recorded-sets small { color:#bac3cf; }
 .cloud-row small { display:block; margin-top:3px; }
-.recorded-sets { margin:6px 0 12px; }
-.recorded-sets > div { padding:6px; background:#151a23; margin-bottom:3px; }
-.recorded-sets strong { color:#c3ff55; }
+.cloud-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; margin:8px 0; }
+@media(min-width:850px) { .cloud-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+.cloud-grid section { border:1px solid #303746; border-radius:12px; padding:10px; background:#111721; }
+.cloud-grid header { display:flex; justify-content:space-between; gap:6px; align-items:baseline; }
+.cloud-grid header small { flex:none; color:var(--lime); }
+.recorded-sets table { width:100%; border-collapse:collapse; font-size:clamp(10px,3vw,13px); font-variant-numeric:tabular-nums; margin-top:6px; }
+.recorded-sets :is(th,td) { text-align:right; white-space:nowrap; padding:6px 1px; border-top:1px solid #2b3240; }
+.recorded-sets th { color:#bac3cf; font-size:.9em; }
+.recorded-sets th small { display:block; font-weight:400; }
+.recorded-sets tbody th { color:var(--lime); }
+.recorded-sets :is(th:first-child,td[colspan]) { text-align:left; }
+.recorded-sets td[colspan] { white-space:pre-wrap; color:#bac3cf; padding-top:0; border:0; }
 .recorded-sets p, .cloud-item p, .exercise-progress details p { white-space:pre-wrap; margin:5px 0; color:#c6cfdb; }

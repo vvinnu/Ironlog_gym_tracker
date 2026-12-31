@@ -40,7 +40,7 @@ SESSION_V2 in sessionV2.js gates the integrated editor and versioned transport. 
 
 ### Cloud drafts and exercise progress
 
-workoutService.js lists draft counts and reads full sets on demand. App coordinates deletion with saves. cloudDrafts.js checks revisions and scopes local cleanup to the acknowledged account and session. Deployment requires the proposed delete RPC. ExerciseProgress derives mode-specific series from completed history via exerciseProgress.js, with inclusive calendar ranges and per-date maxima. RecordedSets is shared with cloud previews.
+workoutService.js lists draft counts and reads full sets on demand. App coordinates deletion with saves. cloudDrafts.js checks revisions and scopes local cleanup to the acknowledged account and session. Deployment requires the proposed delete RPC. ExerciseProgress derives mode-specific series from completed history via exerciseProgress.js, with inclusive calendar ranges and per-date maxima. RecordedSets is shared with cloud previews. ProgressPage opens Highlights by default. The dashboard check-in shortcut opens Body Weight. progressInsights.js compares valid sessions by mode, side and resistance. TrendChart uses calendar-day spacing and ProgressControls owns the shared date controls and training calendar.
 
 ## 08. Maintenance
 

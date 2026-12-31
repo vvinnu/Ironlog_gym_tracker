@@ -1,149 +1,54 @@
-
-/**
- * IRONLOG — PROGRESSPAGE
- * File: src/features/progress/ProgressPage.jsx
- * Responsibility: Renders the existing ProgressPage tab without changing its UI.
- * Used by: src/App.jsx
- * Related: src/components/AppShared.jsx; src/services/workoutService.js
- * Receives application state/actions as props; no Supabase calls here.
- */
-import { validCheckIn, volumeBars } from "../../utils/weightTrends";
-import React,{ lazy ,Suspense,useState} from "react";
-import { Empty } from "../../components/AppShared";
+/** Progress navigation and completed-workout highlights. No new network reads. */
+import { useMemo, useState } from "react";
+import { Activity, ChevronRight, Dumbbell, Scale, Trophy } from "lucide-react";
+import { exerciseIndex, modes } from "../../utils/exerciseProgress";
+import { bounds, displayDate, highlights, today } from "../../utils/progressInsights";
+import { allTime, Range, Stats } from "./ProgressControls";
 import ExerciseProgress from "./ExerciseProgress";
-import BodyWeightCheckIn from "../../components/BodyWeightCheckIn";
+import BodyProgress from "./BodyProgress";
+import "./ExerciseProgress.css";
 
-// 01.01 - Load the chart library separately.
-const WeightChart = lazy(() => import("../../components/WeightChart"));
-import { fmt } from "../../utils/formatters";
+const tabs=[["Highlights",Activity],["Exercises",Dumbbell],["Body Weight",Scale]];
 
-// ============================================================
-// 01. PAGE RENDERING
-// ============================================================
-/**
- * 01.01 - RENDER PROGRESSPAGE
- * Props are passed unchanged from App.jsx to preserve behavior.
- * @param {Object} props - Existing application state and callbacks.
- * @returns {React.ReactElement} Existing page JSX.
- */
-export default function ProgressPage({
-  workouts,
-  preferences,
-  weights,
-  prs,
-  weightUnit,
-  setWeightUnit,
-  logWeight,
-  weightSaving,
-}) {
-  // 01.02 - Filter the chart by check-in period.
-  const [weightPeriod, setWeightPeriod] = useState("both");
+// 01. Keep lifetime comparisons separate from the selected highlight window.
+function Highlights({exercises,preferences,open}) {
+  const [range,setRange]=useState({...allTime,period:"recent"});
+  const [more,setMore]=useState(false);
+  const [from,to]=bounds(range,today());
+  const {items,sessions,dates,milestone}=useMemo(()=>highlights(exercises,preferences,from,to),[exercises,preferences,from,to]);
+  const featured=items.filter((item,i)=>items.findIndex(other=>other.id===item.id)===i).slice(0,4);
+  const visible=more ? items : featured;
+  return <>
+    <div className="pg-row"><h2>Training highlights</h2><Range range={range} setRange={value=>{setRange(value);setMore(false);}}/></div>
+    {from && to && from>to ? <p>Choose a start date before the end date.</p> : <>
+      <Stats items={[["Workouts",sessions],["Training days",dates],
+        ["Days per week",dates && from && to ? (dates*7/Math.max(7,(Date.parse(to)-Date.parse(from))/86400000+1)).toFixed(1) : "—"]]}/>
+      {milestone && <p className="pg-note">Workout milestone · {milestone} completed workouts reached</p>}
+      <div className="pg-highlights">{visible.map(item=>
+        <button key={[item.id,item.mode,item.title].join(":")} onClick={()=>open(item)}>
+          <small>{item.priority===0 ? <Trophy size={14}/> : <Activity size={14}/>} {item.title}</small>
+          <strong>{item.name} <ChevronRight size={16}/></strong>
+          <span>{item.text}</span>
+          <small>{displayDate(item.date)} · {modes[item.mode]}</small>
+        </button>)}</div>
+      {items.length>featured.length && <button className="text-btn" onClick={()=>setMore(!more)}>{more ? "Show fewer" : "See all comparisons"}</button>}
+      {!items.length && <p className="muted">{sessions ? "No new comparisons yet. Explore individual sessions in Exercises." : "No recorded training in this period."}</p>}
+    </>}
+  </>;
+}
 
-  // 01.03 - Show the most recent check-ins first.
-  const recentWeights = [...weights]
-    .filter(validCheckIn)
-    .sort((a, b) =>
-      b.measurement_date.localeCompare(a.measurement_date) ||
-      a.check_in_type.localeCompare(b.check_in_type)
-    )
-    .slice(0, 10);  return (
-      <section className="content"><div className="welcome-row"><div><div className="eyebrow">THE BIG PICTURE</div><h1>Your <span>progress.</span></h1><p className="muted">Measure consistency, strength and body-weight trends.</p></div></div>
-        <ExerciseProgress workouts={workouts} preferences={preferences}/>
-        <div className="two-col">
-        {/* 01.04 - Compact body-weight check-in and trends. */}
-        <div className="panel">
-          <div className="panel-head">
-            <div>
-              <div className="eyebrow">BODY WEIGHT</div>
-              <h2>Weight tracking</h2>
-            </div>
-          </div>
-
-          <BodyWeightCheckIn
-            weights={weights}
-            weightUnit={weightUnit}
-            setWeightUnit={setWeightUnit}
-            logWeight={logWeight}
-            weightSaving={weightSaving}
-          />
-
-          {/* 01.05 - Select the measurement series. */}
-          <div className="bw-chart-heading">
-            <h3>Weight trend</h3>
-
-            <div className="bw-chart-filters">
-              {["both", "morning", "bedtime"].map(option => (
-                <button
-                  key={option}
-                  type="button"
-                  className={weightPeriod === option ? "active" : ""}
-                  onClick={() => setWeightPeriod(option)}
-                >
-                  {option === "both"
-                    ? "Both"
-                    : option === "morning"
-                      ? "AM"
-                      : "PM"}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <Suspense
-            fallback={<div className="chart-empty">Loading chart...</div>}
-          >
-            <WeightChart
-              data={weights}
-              large
-              unit={weightUnit}
-              period={weightPeriod}
-            />
-          </Suspense>
-
-          <div className="bw-legend">
-            <span><i className="bw-morning-dot" /> Morning</span>
-            <span><i className="bw-bedtime-dot" /> Bedtime</span>
-          </div>
-
-          {/* 01.06 - Display recent saved measurements. */}
-          <div className="bw-history">
-            <h3>Recent check-ins</h3>
-
-            {recentWeights.length === 0 ? (
-              <p className="muted small">No check-ins yet.</p>
-            ) : (
-              recentWeights.map(entry => {
-                const kg = Number(entry.weight_kg);
-                const value = weightUnit === "lbs"
-                  ? kg * 2.2046226218
-                  : kg;
-
-                return (
-                  <div className="bw-history-row" key={entry.id}>
-                    <span>{entry.measurement_date}</span>
-                    <span>
-                      {entry.check_in_type === "morning"
-                        ? "Morning"
-                        : "Bedtime"}
-                    </span>
-                    <strong>
-                      {value.toFixed(1)} {weightUnit}
-                    </strong>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div><div className="panel"><div className="panel-head"><div><div className="eyebrow">TRAINING VOLUME</div><h2>Recent sessions</h2><small className="muted">kg &times; reps &middot; relative to recent peak</small></div></div>
-          {volumeBars(workouts).map(({workout,volume,percent}) => (
-            <div className="volume-row" key={workout.id}>
-              <span>{new Date(workout.workout_date+"T12:00:00").toLocaleDateString(undefined,{month:"short",day:"numeric"})}</span>
-              <div className="volume-bar" role="img" aria-label={percent == null ? "No volume comparison" : fmt(percent)+"% of recent peak"}>
-                <i style={{width:(percent ?? 0)+"%"}}/>
-              </div>
-              <b>{volume == null ? "-" : fmt(volume)}</b>
-            </div>
-          ))}
-          {!workouts.length&&<Empty title="No training data yet" text="Log a few workouts to see your volume trend."/>}</div></div><div className="panel"><div className="panel-head"><div><div className="eyebrow">PERSONAL BESTS</div><h2>Best logged weight by exercise</h2></div></div>{prs.length?<div className="record-grid">{prs.map(({key,name,kg})=><div className="record" key={key}><span>{name}</span><b>{fmt(kg)} <small>kg</small></b></div>)}</div>:<Empty title="Your first PR is waiting" text="Start logging sets to build your personal records."/>}</div></section>
-  );
+// 02. The dashboard shortcut goes directly to check-in.
+export default function ProgressPage({workouts,preferences,checkIn,...body}) {
+  const [tab,setTab]=useState(checkIn ? "Body Weight" : "Highlights");
+  const [target,setTarget]=useState(null);
+  const exercises=useMemo(()=>exerciseIndex(workouts),[workouts]);
+  return <section className="content pg">
+    <div className="pg-switch pg-main" role="group" aria-label="Progress view">
+      {tabs.map(([name,Icon])=><button key={name} aria-pressed={tab===name} onClick={()=>setTab(name)}><Icon size={16}/>{name}</button>)}
+    </div>
+    {tab==="Highlights" && <Highlights exercises={exercises} preferences={preferences}
+      open={item=>{setTarget(item);setTab("Exercises");}}/>}
+    {tab==="Exercises" && <ExerciseProgress exercises={exercises} preferences={preferences} target={target}/>}
+    {tab==="Body Weight" && <BodyProgress {...body}/>}
+  </section>;
 }

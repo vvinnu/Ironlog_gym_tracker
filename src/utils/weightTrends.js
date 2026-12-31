@@ -36,3 +36,19 @@ export function volumeBars(workouts) {
   const peak = Math.max(0,...recent.map(row => row.volume ?? 0));
   return recent.map(row => ({...row,percent:peak && row.volume != null ? row.volume/peak*100 : null}));
 }
+
+// 03. Trailing seven calendar days, with one observation per recorded slot.
+export function rollingWeights(points) {
+  return points.map((point,index)=>{
+    const result={...point};
+    for (const slot of ["morning","bedtime"]) {
+      if (point[slot]==null) continue;
+      const values=[];
+      for (let i=index;i>=0 && Date.parse(point.date)-Date.parse(points[i].date)<7*86400000;i--) {
+        if (points[i][slot]!=null) values.push(points[i][slot]);
+      }
+      result[slot+"Average"]=values.reduce((sum,v)=>sum+v,0)/values.length;
+    }
+    return result;
+  });
+}

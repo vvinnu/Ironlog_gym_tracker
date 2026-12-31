@@ -15,8 +15,8 @@ test("Original dates, custom IDs, rolling month ends, distinct gaps and same-dat
   assert.equal(periodStart("2024-02-29",12),"2023-02-28");
   const indexed = exerciseIndex([
     session("2026-03-10",[{weight:15,reps:4}]),session("2026-03-07",[{weight:0,reps:5}]),
-    session("2026-03-10",[{weight:20,reps:3}]),session("2026-03-09",[{weight:10}]),
-    session("2026-01-01",[]), session(today,[],"standard","b"),{...session(today,[]),status:"draft"}
+    session("2026-03-10",[{weight:20,reps:3}]),session("2026-03-09",[{weight:10,reps:6}]),
+    session("2026-01-01",[]), session(today,[{weight:0,reps:1}],"standard","b"),{...session(today,[]),status:"draft"}
   ]);
   assert.equal(indexed.length,2);
   const {sessions} = periodData(indexed[0].entries,"standard","both","2026-03-07","2026-03-10");

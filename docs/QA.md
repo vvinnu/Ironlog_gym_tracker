@@ -97,3 +97,8 @@ Both migrations committed in order with writes paused. All nine baseline tables 
 - At 320px and 375px, preview all tracking modes and notes without changing the local workout. Cancel and reject deletion, then verify successful cleanup only for a matching session. Check keyboard operation of Previous Performance.
 - After SQL approval on IronLog-Test, race deletion with draft save and completion. Verify stale revisions, completed sessions, anonymous and foreign requests are rejected. Check cascades and retry the deleted session ID with old and new request IDs.
 - In Progress, check mixed modes, equivalent loads, both sides, single dates, repeated dates, zero weight and custom calendar boundaries. Verify history and graphs follow the same period.
+
+## Progress views and recovery tables
+
+- Open Highlights, check recent versus lifetime records, then follow an exercise into each mode. Verify equivalent loads, sides, single observations, empty cards, duplicate dates and calendar links.
+- Check dashboard Check in, Body Weight filters, separate rolling averages and expandable history. Check missing and zero values, notes and aligned set columns in cloud previews at 320px and 375px.

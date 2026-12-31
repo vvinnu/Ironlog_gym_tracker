@@ -2,7 +2,7 @@
 import { KG_PER_LB } from "./exerciseWeights.js";
 
 export const modes = {standard:"Standard", shared:"Shared weight", separate:"Separate weights", timed:"Weight + Duration"};
-const day = date => Date.parse(date + "T00:00:00Z") / 86400000;
+export const day = date => Date.parse(date + "T00:00:00Z") / 86400000;
 const valid = value => value != null && value !== "" && Number.isFinite(+value) && +value >= 0;
 const best = values => {
   const numbers = values.filter(valid);
@@ -22,10 +22,14 @@ export function periodStart(today, months) {
 /** Index once by stable ID. Never group exercises by display name. */
 export function exerciseIndex(workouts) {
   const index = new Map();
+  const seen = new Set();
   for (const workout of workouts) {
     if (workout.status !== "completed" || !Number.isFinite(day(workout.workout_date))) continue;
     for (const card of workout.workout_exercises || []) {
-      if (!card.exercise_id) continue;
+      if (!card.exercise_id || !readings(card).length) continue;
+      const key = workout.id + ":" + card.exercise_id;
+      if (workout.id && seen.has(key)) continue;
+      seen.add(key);
       const id = card.exercise_id;
       if (!index.has(id)) index.set(id,{id,name:card.exercise_name || "Unnamed exercise",entries:[]});
       index.get(id).entries.push({workout,card,date:workout.workout_date,mode:card.tracking_mode || "standard"});
@@ -47,10 +51,10 @@ export function readings(card, side = "both") {
     const kg = valid(raw) ? +raw * (unit === "lbs" ? KG_PER_LB : 1) : valid(fallback) ? +fallback : null;
     const value = mode === "timed" ? set.duration_seconds : key === "single" ? set.reps : set[key + "_reps"];
     return {key,kg,shared:mode === "shared",unit:valid(raw) ? unit : "kg",value:Number.isInteger(+value) && +value > 0 ? +value : null};
-  }));
+  })).filter(r => r.kg != null && r.value != null);
 }
 
-function equivalent(a,b) {
+export function equivalent(a,b) {
   if (a.kg === b.kg) return true;
   if (a.unit === b.unit || a.kg === 0 || b.kg === 0) return false;
   const kg = a.unit === "kg" ? a.kg : b.kg;
@@ -61,8 +65,10 @@ function equivalent(a,b) {
 /** Select dates inclusively and keep incompatible modes in separate series. */
 export function periodData(entries,mode,side,from,to) {
   const sessions = entries.filter(e => e.mode === mode && (!from || e.date >= from) && (!to || e.date <= to))
-    .sort((a,b) => a.date.localeCompare(b.date))
-    .map(e => ({...e,rows:readings(e.card,side)}));
+    .sort((a,b) => a.date.localeCompare(b.date) ||
+      (a.workout.started_at || "").localeCompare(b.workout.started_at || "") ||
+      (a.workout.id || "").localeCompare(b.workout.id || ""))
+    .map(e => ({...e,rows:readings(e.card,side)})).filter(e => e.rows.length);
   const loads = [];
   for (const {rows} of sessions) for (const row of rows) {
     if (row.kg == null || row.value == null) continue;
@@ -106,7 +112,7 @@ export function trends(sessions,load,today) {
     dates.set(date,point);
   }
   const points = [...dates.values()];
-  const gaps = points.slice(1).map(({date},i) => ({date,gap:day(date)-day(points[i].date)}));
+  const gaps = points.slice(1).map(({date},i) => ({date,previous:points[i].date,gap:day(date)-day(points[i].date)}));
   const values = gaps.map(g => g.gap);
   return {points,gaps,differences,
     average:values.length ? values.reduce((a,b) => a+b,0)/values.length : null,

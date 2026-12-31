@@ -31,6 +31,7 @@ export default function Dashboard({
   prs,
   latestWeight,
   weightUnit,
+  onCheckIn,
   setTab,
   setActiveWorkout,
   emptyWorkout,
@@ -68,7 +69,7 @@ export default function Dashboard({
     <button
       type="button"
       className="text-btn"
-      onClick={() => setTab("Progress")}
+      onClick={onCheckIn}
     >
       Check in <ChevronRight size={15} />
     </button>
